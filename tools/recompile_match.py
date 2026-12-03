@@ -7,9 +7,11 @@ run tools/match_check.py against the frozen match_baseline.csv so the
 progress bar is measurable per function (EXACT / SIZE-ONLY / DIFF / MISSING).
 
 Compiler tiers (auto-resolved, best wins):
-    mips64r5900el-ps2-elf-gcc / ee-gcc  (ps2dev EE cross, BE MIPS R5900) -> real bytes
-    mips-linux-gnu-gcc / mipsel-linux-gnu-gcc               -> o32 MIPS bytes
+    SN ProDG ee-gcc 2.95.3-EE (Win32, era-correct LE MIPS)   -> near-era bytes
+    mips64r5900el-ps2-elf-gcc / ee-gcc  (ps2dev EE cross, LE MIPS R5900) -> real bytes
+    mips-linux-gnu-gcc / mipsel-linux-gnu-gcc / zig cc       -> o32 MIPS bytes
     gcc / clang / cc                                         -> syntax-only
+The retail ELF is little-endian (r5900el); there is no byte swapping anywhere.
 The EE tier is the only one that can ever produce EXACT; the MIPS tier gives
 a size/ABI sanity check; the host tier only proves the C compiles clean.
 

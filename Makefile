@@ -6,8 +6,8 @@
 #            headers are consistent C and the promoted struct layouts equal
 #            the offsets the binary touches (_Static_assert).
 #   - PS2 EE: `make check-ee` uses the ps2dev ee-gcc cross. The EE is the
-#            real target (big-endian MIPS IPv6), so layout `sizeof` checks
-#            run with the true ABI. Configure with EE_CC=/path/to/ee-gcc.
+#            real target (little-endian R5900, r5900el), so layout `sizeof`
+#            checks run with the true ABI. Configure with EE_CC=/path/to/ee-gcc.
 
 CC       ?= cc
 EE_CC    ?= ee-gcc

@@ -2,9 +2,12 @@
 
 > **Estado (corregido en `docs/07_EXECUTABLES.md`):** mediciones byte-exactas del
 > binario real — 6,234,672 B, `e_machine=MIPS`, `e_flags=0x20924000` (R5900),
-> `e_entry=0x00108D28`, segmento LOAD en `0x00100000`. La copia en el repo se
-> lee como **little-endian** (típico de copias byte-swapeadas de preservación) —
-> ver `tools/analyze_elf.py` para el análisis reproducible de ambas endiannesses.
+> `e_entry=0x00108D28`, segmento LOAD en `0x00100000`. El archivo es un ELF
+> MIPS **little-endian genuino** (`data=1`, `r5900el`): el EE arranca en modo
+> little-endian y el target ps2dev es `mips64r5900el-ps2-elf`. Las notas
+> anteriores que hablaban de una "copia byte-swapeada" eran incorrectas: no se
+> invierte ningún byte al comparar candidatos contra el baseline. `tools/analyze_elf.py`
+> conserva el análisis de ambas endiannesses como diagnóstico.
 
 ## Información básica
 
@@ -28,7 +31,8 @@
 ### Paso 2: Importar ELF
 
 1. Ghidra → File → Import File → seleccionar `SLUS_206.49`
-2. Language: **MIPS:BE:32:default** (o R5900 si está disponible)
+2. Language: **MIPS:LE:32:default** (o R5900/R5900EL si está disponible).
+   La importación en big-endian era un error de las notas iniciales: el ELF es LE.
 3. En Analysis Options:
    - Enable: **Data Reference**, **Function ID**, **Decompiler**
    - Disable: **Call-Fixup** (puede causar problemas con MIPS delay slots)
@@ -128,11 +132,13 @@ Usar "Stub (NOP) Function" en PCSX2 para desactivar funcionalidad:
 
 ## Toolchain de desarrollo
 
-Basado en `velocity-win-msvc-dbgopt.sln`:
-- **IDE:** Visual Studio (MSVC)
-- **Toolchain:** PS2SDK + Metrowerks CodeWarrior (posiblemente)
-- **Build system:** Herramienta interna "velocity"
-- **Lenguaje:** C++ (namespaces, clases, templates)
+El propio binario identifica su toolchain en strings:
+`EE Ver.* Build:Apr 16 2003` + `Append: GCC2096 SCE2700` — es decir
+**ee-gcc 2.96** (Cygnus/SCE para R5900) con **SCE SDK 2700**. Los artifacts de
+desarrollo en Windows (`velocity-win-msvc-dbgopt.sln`) apuntan a Visual Studio
+para las herramientas de assets ("velocity"), no necesariamente para el código
+del juego. Ver `docs/11_BUILD.md` y `AGENTS.md` para los tiers de compilación
+disponibles hoy.
 
 ## Próximos pasos
 

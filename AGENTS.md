@@ -152,7 +152,25 @@ python tools/decomp_split.py SLUS_206.49.c src/decomp   # 440 real / 13,999 stub
   `candidate/<addr>.bin` (via objcopy or the built-in ELF section reader) and
   chains into `match_check.py`. Compiler tiers auto-resolved, best wins:
   `mips64r5900el-ps2-elf-gcc` / `ee-gcc` (ps2dev EE, real R5900 bytes) >
-  mips-linux-gnu > host gcc/clang/zig (syntax only).
+  mips-linux-gnu > host gcc/clang/zig (syntax only). SN-EE (ProDG 2.95.3) is
+  auto-detected via `CNK_SN_GCC` and slices functions from the object symtab.
+- **objdiff config** (`tools/generate_objdiff_config.py`, `objdiff.json`):
+  regenerates the committed objdiff config (`$schema`, `progress_categories`,
+  one synthetic `main` unit until splat is wired). `--check` verifies units
+  cover the baseline. CI runs it in `build.yml` "guide step 3".
+- **decomp.dev report** (`tools/decomp_progress.py`): emits the versioned
+  `build/<version>/report.json` from `match_baseline.csv` + candidate bins
+  (size+sha256 must both match to count). No candidate = valid 0% report.
+  `--check` asserts a fully matched candidate would be 100%.
+- **CI / progress publishing** (`.github/workflows/build.yml`,
+  `.github/workflows/decomp-ci.yml`): version matrix `SLUS_206.49`; prefers
+  `objdiff-cli report generate`, falls back to `decomp_progress.py`; uploads
+  artifact `SLUS_206.49_report` via `actions/upload-artifact@v4`; optional
+  POST to decomp.dev gated by `secrets.DECOMP_DEV_TOKEN` (no-op in forks).
+  `.gitignore` excludes `config.yml`, `.github/workflows/config.yml`,
+  `db.sqlite`, `jobs.sqlite` so local decomp.dev server tokens/state never get
+  committed. Never re-add a PAT to a workflow file — revoke leaked ones.
+  Full guide in `docs/12_CI_PROGRESS.md`; header docs in `docs/11_BUILD.md`.
 
 ### Matching toolchain (byte-exact goal)
 

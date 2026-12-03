@@ -40,39 +40,43 @@ repository grants permission to redistribute the game's data.
 - [x] Audio extraction (VAGP -> WAV)
 
 ### Executable
-- [x] ELF analysis (LE byte-swapped MIPS, both endiannesses)
-- [x] Function inventory (14,439 functions)
-- [x] 440 functions with recovered bodies
+- [x] ELF analysis (genuine little-endian MIPS ELF; both-endian decoder retained)
+- [x] Function inventory (14,439 functions: 440 recovered "real" + 13,999 stubs)
 - [x] Stub classification (13,916 code + 83 thunk = real R5900, not garbage)
-- [x] Subsystem census
-- [x] Symbol registry (`src/decomp/analysis/symbols.csv`)
-- [x] Quantitative roadmap (`docs/09_ROADMAP.md`)
-- [ ] Recover remaining functions
-- [ ] Recover data structures
-- [ ] Recover function signatures
-- [ ] Reconstruct build environment
-- [ ] Matching/recompilation
+- [x] Subsystem census + symbol registry (`src/decomp/analysis/symbols.csv`)
+- [x] Type inference, propagation, hub/cluster and conflict analysis (Phases 3A–3H, `docs/10_TYPES.md`)
+- [x] Typed prototypes for all 214 logic functions (`include/engine/logic_signatures.h`)
+- [x] Build-environment check (`tools/build_check.py`, `make check`, `docs/11_BUILD.md`)
+- [x] Matching harness: frozen baseline + per-function parity + recompile loop (Phase 4E/4F)
+- [ ] Recover remaining functions (214 with real logic; 6 hand-recovered C files / 7 candidate bins so far)
+- [ ] Byte-exact matching (0 / 14,439 functions EXACT; decomp.dev badge currently 0.00%)
 
 ## Repository layout
 
 ```
-├── docs/         format specifications and research notes
-├── tools/        extraction, parsing, and export scripts
-├── src/          decompiled, readable source (src/decomp/, generated)
-├── include/      placeholder for headers (future)
+├── docs/                format specs, research notes, CI/progress guide
+├── tools/               extraction, parsing, export, analysis and matching scripts
+├── src/decomp/
+│   ├── real/            440 clean per-function bodies from the raw split
+│   ├── recovered/       hand-recovered C bodies for the matching loop
+│   └── analysis/        generated evidence (registry, types, hubs, worklist,
+│                        match baseline, candidate bins, reports)
+├── include/engine/      promoted C headers (types.h, signatures.h, ...)
+├── build/<version>/report.json   generated decomp.dev report (gitignored)
+├── .github/workflows/   build.yml (versioned report) + decomp-ci.yml (gates)
 ├── README.md
 └── .gitignore
 ```
 
 ## Progress tracking (decomp.dev)
 
-This project reports matching progress to [decomp.dev](https://decomp.dev/YacaloX-Studios/cnk-decomp) (badge above). The CI workflow [build.yml](.github/workflows/build.yml) generates and uploads `build/report.json` on every push/PR.
+This project reports matching progress to [decomp.dev](https://decomp.dev/YacaloX-Studios/cnk-decomp) (badge above). The CI workflow [build.yml](.github/workflows/build.yml) uses a **version matrix** (`SLUS_206.49`) and generates/uploads `build/SLUS_206.49/report.json` as the `SLUS_206.49_report` artifact on every push/PR. Full details in [docs/12_CI_PROGRESS.md](docs/12_CI_PROGRESS.md).
 
 ### 1. Configurar los archivos objetivo (target objects)
 
 El sistema necesita comparar tu código reescrito contra los binarios originales:
 
-- Asegúrate de tener los objetos (`.o`) que representen el estado "completado" del binario. En este repo el baseline congelado es [`src/decomp/analysis/match_baseline.csv`](src/decomp/analysis/match_baseline.csv) (14.439 funciones / 5,1 MB, sha256 por función) y los candidatos se vuelcan como `src/decomp/analysis/recompiled/candidate/<addr>.bin` vía [`tools/recompile_match.py`](tools/recompile_match.py).
+- Asegúrate de tener los objetos (`.o`) que representen el estado "completado" del binario. En este repo el baseline congelado es [`src/decomp/analysis/match_baseline.csv`](src/decomp/analysis/match_baseline.csv) (14.439 funciones / 5.287.196 bytes, sha256 por función) y los candidatos se vuelcan como `src/decomp/analysis/recompiled/candidate/<addr>.bin` vía [`tools/recompile_match.py`](tools/recompile_match.py).
 - Si migras a **splat** para desensamblar `SLUS_206.49`, activa el parámetro que fuerza objetos completos en lugar de un `.s` por función:
 
   ```bash
@@ -88,19 +92,28 @@ La forma estándar de enviar datos a la plataforma es mediante **objdiff** (o el
 
 ```bash
 # Opción A — generador propio (sin dependencias nativas, ya integrado al CI):
-python tools/decomp_progress.py --out build/report.json
-cat build/report.json  # { measures: { matched_code_percent: ... }, categories: [...] }
+python tools/decomp_progress.py --out build/SLUS_206.49/report.json
+cat build/SLUS_206.49/report.json  # { measures: { matched_code_percent: ... }, categories: [...] }
 
-# Opción B — si usas splat + objdiff nativo:
-#   python -m objdiff report generate --in build/report.json --out build/report.json
-# (plantillas modernas dtk-template ya lo traen preconfigurado)
+# Opción B — si usas objdiff-cli (el workflow la prefiere cuando está disponible):
+#   objdiff-cli report generate -o build/SLUS_206.49/report.json
+#   python tools/decomp_progress.py --out build/SLUS_206.49/report.json  # fallback
+
+# Config de objdiff (regenerable; unidad "main" hasta cablear splat):
+python tools/generate_objdiff_config.py --check
+python tools/generate_objdiff_config.py        # escribe objdiff.json
 ```
 
-El workflow [`build.yml`](.github/workflows/build.yml) hace exactamente esto y sube el artefacto `report` con `actions/upload-artifact@v4`. Puedes replicarlo local:
+El workflow [`build.yml`](.github/workflows/build.yml) hace exactamente esto y sube el artefacto `SLUS_206.49_report` con `actions/upload-artifact@v4`. Puedes replicarlo local:
 
-```bash
-python tools/decomp_progress.py --candidate src/decomp/analysis/recompiled/candidate
+```powershell
+python tools/decomp_progress.py --candidate src/decomp/analysis/recompiled/candidate `
+    --out build/SLUS_206.49/report.json
 ```
+
+Sin candidato el reporte es 0.00% sobre 14,439 funciones / 5,287,196 bytes congelados en
+`match_baseline.csv` — un reporte válido para publicar el badge inicial. Cada función
+candidata cuenta como match solo si su tamaño **y** su sha256 coinciden con el baseline.
 
 ### 3. Instalar la aplicación de GitHub
 
@@ -112,6 +125,11 @@ Para que tu proyecto aparezca listado y se actualice solo:
 4. El workflow `build.yml` contiene el paso final `publish to decomp.dev` que hace `POST https://decomp.dev/api/YacaloX-Studios/cnk-decomp/report` automáticamente; el bot comentará en tus Pull Requests el delta de progreso.
 
 Sin el token el CI sigue verde (el paso es `if: env.DECOMP_DEV_TOKEN != ''`), así que los forks no fallan.
+
+> Seguridad: el token **nunca** se versiona. `.gitignore` excluye `config.yml`,
+> `.github/workflows/config.yml` y `db.sqlite`/`jobs.sqlite` (estado del servidor
+> local de decomp.dev); el workflow solo lee `secrets.DECOMP_DEV_TOKEN`. Un PAT
+> filtrado en un commit anterior debe revocarse en GitHub, no solo borrarse.
 
 ### 4. Consultar y validar la API
 
@@ -155,8 +173,12 @@ python tools/export_all.py --gob ASSETS.GOB --manifest gfc_extracted/_manifest.c
   not garbage)
 - `src/decomp/analysis/symbols.csv` — master symbol registry
   (address / size / subsystem / confidence / callers / callees / status)
-- `docs/10_TYPES.md` — Phase 3: signature evidence and anonymous structs
-  (`inferred_types.csv`, `binary_call_edges.csv`, `inferred_structs.json`)
+- `docs/10_TYPES.md` — Phase 3: signature evidence, anonymous structs, conflict
+  triage, hub dissection and architecture clusters
+- `docs/11_BUILD.md` — build-environment check, EE toolchain tiers and the
+  byte-exact recompile/match loop
+- `docs/12_CI_PROGRESS.md` — objdiff config, versioned decomp.dev report and CI
+  workflow (`build.yml` / `decomp-ci.yml`)
 
 ## Executable decompilation
 
@@ -178,7 +200,33 @@ python tools/make_registry.py
 
 # 6. Infer function signatures + anonymous structs from the binary
 python tools/infer_types.py SLUS_206.49 src/decomp
+
+# 7. Propagate types, promote headers, compose substructs, colour hub clusters
+python tools/propagate_types.py
+python tools/emit_structs.py
+python tools/compose_structs.py
+python tools/arch_clusters.py
+
+# 8. Per-function recovery packs: evidence sheets + flat R5900 asm + ledger
+python tools/recovery_sheets.py
+python tools/recovery_asm.py
+python tools/recovery_ledger.py
+
+# 9. Byte-exact loop: freeze baseline, recompile recovered C, check parity
+python tools/match_baseline.py SLUS_206.49
+python tools/match_check.py --self          # sanity: 100% by construction
+make match                                  # recompile_match.py + match_check
+
+# 10. Publishable progress report (decomp.dev schema)
+python tools/generate_objdiff_config.py
+python tools/decomp_progress.py --out build/SLUS_206.49/report.json
 ```
+
+Toolchain note: the retail ELF is **little-endian** (`r5900el`), not an
+endian-swapped copy. Byte-exact codegen needs the original ee-gcc **2.96**
+("GCC2096" / SCE2700); a Win32-native era-correct fallback is SN ProDG
+ee-gcc 2.95.3 (`CNK_SN_GCC`), while modern ps2dev GCC 15 is syntax/ABI-only.
+See `docs/11_BUILD.md` before interpreting a DIFF match.
 
 ### Posdata
 

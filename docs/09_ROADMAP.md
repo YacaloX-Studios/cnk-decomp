@@ -132,9 +132,9 @@ covered recovered bodies; the full graph exposes *much* bigger centres.
    `Unknown_a0_4_8` (40 members) colliding with `Unknown_a0_0_1c` (40).
    `type_chains.json` traces each label's propagation edges (446 chained).
 
-## Recovery toolchain (Phases 4A-4E)
+## Recovery toolchain (Phases 4A-4G)
 
-Roadmap step 1-5 materialized as a runnable chain (each tool owned by its own
+Roadmap steps 1-7 materialized as a runnable chain (each tool owned by its own
 commit, see AGENTS.md for exact commands):
 
 | step | tool | deliverable |
@@ -143,17 +143,38 @@ commit, see AGENTS.md for exact commands):
 | 2. Recover data structures | `tools/recover_structs.py` | `include/engine/recovered_structs.h` draft C from composed groups (PROMOTE-ME) |
 | 3. Recover function signatures | `tools/emit_signatures.py` | `logic_signatures.h` — typed prototypes for **all 214** logic functions |
 | 4. Reconstruct build env | `tools/build_check.py` + `Makefile` + `decomp-ci.yml` | compiles `validate_headers.c` (layout `_Static_assert`s); FATAL-2 "no toolchain" gap |
-| 5. Matching/recompilation | `tools/match_baseline.py` + `tools/match_check.py` + `tools/recompile_match.py` | `match_baseline.csv` (14,439 fn / 5.1 MB, sha256); `match_check --self` = 100%; `make match` recompiles `src/decomp/recovered/*.c` and reports per-function EXACT/SIZE-ONLY/DIFF/MISSING |
+| 5. Matching/recompilation | `tools/match_baseline.py` + `tools/match_check.py` + `tools/recompile_match.py` | `match_baseline.csv` (14,439 fn / 5,287,196 B, sha256); `match_check --self` = 100%; `make match` recompiles `src/decomp/recovered/*.c` and reports per-function EXACT/SIZE-ONLY/DIFF/MISSING |
+| 6. Recover from evidence + asm | `tools/recovery_sheets.py` + `tools/recovery_asm.py` + `tools/recovery_ledger.py` | 214 ranked evidence sheets, 214 annotated flat R5900 listings, `recovery_ledger.csv` (6 bodies reviewed with `REV=1`) |
+| 7. Report + CI | `tools/generate_objdiff_config.py` + `tools/decomp_progress.py` + `.github/workflows/build.yml` | `objdiff.json` (unit `main` until splat is wired), versioned `build/SLUS_206.49/report.json` and `SLUS_206.49_report` artifact (see `docs/12_CI_PROGRESS.md`) |
 
 The final loop for step 5: recompile the recovered `.c` bodies with the EE
 toolchain, then `match_check.py <candidate.elf>` until every function is EXACT.
 
+### Current matching status (repo @ `4f0f64a`)
+
+| metric | value |
+|---|---|
+| frozen baseline | 14,439 functions / 5,287,196 bytes, sha256 per function |
+| `match_check.py --self` | 100% parity by construction |
+| hand-recovered C | 6 files in `src/decomp/recovered/` → 7 candidate bins (`FUN_0053fd80.c` holds two functions) |
+| SN ProDG `ee-gcc 2.95.3` tier (-O2) | 6/6 files compile; 4 bins SIZE-ONLY, 2 DIFF, **0 EXACT** |
+| decomp.dev badge | 0.00% matched (no candidate has byte-exact sha256 yet) |
+
+The remaining gap is instruction selection (e.g. `FUN_00114cf0` wants
+`lui $v1/sw-offset` with the store sunk into the `jr` delay slot). Modern
+ps2dev GCC 15 cannot reproduce 2003 codegen; the era-correct GCC **2.96**
+("GCC2096" / SCE2700) cc1 is a Linux i386 ELF (downloaded + sha256-verified)
+and needs WSL2 + `libc6:i386` to run. See `docs/11_BUILD.md`.
+
 `tools/recompile_match.py` automates the loop: it compiles every file in
-`src/decomp/recovered/` (tier auto-resolution: `ee-gcc` PS2 EE cross >
-`mips*-linux-gnu-gcc` o32 > host gcc/clang for syntax-only), strips each
-function's `.text` with objcopy into `src/decomp/analysis/recompiled/candidate/
-<addr>.bin`, and runs `match_check.py` on that directory. `make match` wraps
-it. Only the EE tier can produce byte-exact results; the MIPS tier is a
-size/ABI sanity check; host tier proves the recovered C compiles clean but
-yields no bytes. Multi-function recovery files map f1/f2 -> addresses via
-the `raw address:` / `fN @ 0x...` header comments, in definition order.
+`src/decomp/recovered/` (tier auto-resolution: SN ProDG `ee-gcc 2.95.3` via
+`CNK_SN_GCC` / ps2dev `mips64r5900el-ps2-elf-gcc` / `ee-gcc` >
+`mips*-linux-gnu-gcc` or `zig cc -target mips-linux-gnu` o32 > host
+gcc/clang for syntax-only), slices each function from the object (objcopy
+section or, for GCC 2.95, the symtab) into
+`src/decomp/analysis/recompiled/candidate/<addr>.bin` — zero-padded to the
+baseline size — and runs `match_check.py` on that directory. `make match`
+wraps it. Only the era-correct EE tier (ideally GCC 2.96) can produce EXACT;
+SN-EE is the native Win32 approximation, MIPS is a size/ABI sanity check, and
+host yields syntax-only. Multi-function recovery files map f1/f2 -> addresses
+via the `raw address:` / `fN @ 0x...` header comments, in definition order.

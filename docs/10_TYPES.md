@@ -14,9 +14,9 @@ confidence value, and only human review promotes it to real code.
 
 ## Phase 3A — `tools/infer_types.py`
 
-Decodes the on-disc ELF (`SLUS_206.49`, little-endian byte-swapped: read a
-4-byte word as a LE uint32 to recover the BE R5900 opcode) at every one of the
-**14,439 functions** and collects evidence:
+Decodes the on-disc ELF (`SLUS_206.49`, a genuine little-endian R5900 ELF:
+each 4-byte word read as LE uint32 *is* the R5900 instruction; no byte swap is
+involved) at every one of the **14,439 functions** and collects evidence:
 
 - **args** — which of `a0..a3` are read, and their guessed kind. A register
   is `ptr` when it is used as a memory base with real struct offsets.
@@ -196,3 +196,13 @@ Outputs: `composed_structs.md` (readable) + `composed_structs.json`.
 6. Write the recovered real bodies against `signatures.h` so `src/decomp/`
    prototypes and `include/engine/` agree, then delete the promoted structs
    once the real ones take over.
+
+## Handoff to Phase 4 (current state)
+
+Phase 3 products are no longer terminal: `recovery_sheets.py` consumes
+`propagated_types.csv` + `type_chains.json` + `arch_map.csv` into 214 ranked
+evidence packs, and `recovery_asm.py` adds the flat decoded instruction stream
+for the same functions. Six candidates have already been hand-recovered into
+`src/decomp/recovered/` (7 candidate bins in the match loop). Phase 4 tooling
+and the current byte-exact status live in `docs/09_ROADMAP.md`,
+`docs/11_BUILD.md` and `docs/12_CI_PROGRESS.md`.

@@ -26,11 +26,12 @@ e_flags : 0x20924000   (R5900/EE)
 e_ehsize: 52
 ```
 
-> Note on endianness: the on-disc copy of this executable reads as
-> **little-endian** (`data=1`) even though the EE is big-endian. This is most
-> consistent with an endian-swapped preservation/repack copy; the inferred
-> R5900 magic `0x20924000` and the MIPS machine number are unaffected. Either
-> endianness, segment decode below is from the file's own byte order.
+> Note on endianness: this is a **genuine little-endian** MIPS ELF (`data=1`,
+> `e_flags=0x20924000` = standard EABI64/R5900 flags). The EE boots little-endian
+> (`MIPSEL` in the SN specs; ps2dev target `mips64r5900el-ps2-elf`), so the old
+> "endian-swapped preservation copy" claim was wrong. Candidate `.text` bytes
+> are compared against the baseline bytes directly — no swapping anywhere.
+> `tools/analyze_elf.py` still decodes both byte orders for diagnostics.
 
 ### Segments (program headers)
 
@@ -53,11 +54,20 @@ Parsing `SLUS_206.49.c` (see `tools/decomp_split.py`) classifies every
 `FUN_xxxxxxxx`:
 
 - **14,439** functions total.
-- **440** have real recovered bodies (the decompiler produced actual code).
-- **13,999** decompile only to `halt_baddata();` (bad-instruction-stubs).
+- **440** have "real" recovered bodies (the decompiler produced actual code).
+- **13,999** decompile only to `halt_baddata();` in the raw export — but the
+  binary census (`tools/classify_stubs.py`) proves these are **genuine R5900
+  code**: 13,916 `code` + 83 `thunk` (`stub_classify.csv`). They are unrecovered,
+  not garbage.
+- Of the 440 "real" bodies, only **214** contain logic beyond `halt_*()`; the
+  other 226 are pseudo-stubs (see `docs/09_ROADMAP.md`).
+- Only **6** functions have been hand-recovered as compilable C so far
+  (`src/decomp/recovered/`, 7 candidate bins — one file holds two functions).
 
 All function addresses follow the same rule: `FUN_xxxxxxxx` == vaddr
-`0x00100000 + xxxxxxxx`.
+`0x00100000 + xxxxxxxx`. The master per-function status/size/confidence/callers
+map is `src/decomp/analysis/symbols.csv` (14,439 rows) — regenerate with
+`python tools/make_registry.py`.
 
 ### Positive identifications (from code reading)
 
@@ -82,9 +92,11 @@ All function addresses follow the same rule: `FUN_xxxxxxxx` == vaddr
 | 0x0058DEA0 | `pixel_format_convert` | gfx/color | channel-packing switch |
 | 0x004F9EB0 | `ff_audio_mix` | audio/dsp | unconfirmed float loop |
 
-Remaining 422 real functions are unclassified but recovered; see
-`src/decomp/inventory.csv` (column `kind=real`) and the individual bodies in
-`src/decomp/real/`.
+67 of the real functions carry a symbol+module from the `SYMBOLS` table in
+`tools/decomp_split.py`; the rest remain layout-derived (`FUN_*` /
+`Unknown_*`). See `src/decomp/inventory.csv` (column `kind=real`), the
+individual bodies in `src/decomp/real/`, and `docs/08_SUBSYSTEMS.md` for the
+module census.
 
 ## 2. IOPRP255.IMG — IOP-relocated program
 

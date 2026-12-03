@@ -66,7 +66,10 @@ El contenido descomprimido es XML o texto estructurado que contiene:
 - Metadatos de assets
 - Referencias a otros bloques STBL
 
-**Estado:** ✅ Documentado, descompresión funcional (1831 bloques procesados).
+**Estado:** ✅ Documentado, descompresión funcional (4327 frames STBL recuperados).
+La variante de 64KB de IGB no es un formato aparte: sus buffers de static-data
+continúan en los frames STBL siguientes y se recomponen con
+`--gob/--manifest` (ver `docs/06_IGB_VARIANTS.md`).
 
 ---
 
@@ -222,13 +225,14 @@ boss_norm_l.igb, boss_velo.igb
 26 tracks cada uno (earth1-3, barin1-3, fenom1-3, teknee1-3,
 arena1-5, citadel, velorace, hub1-5, lobby, test0)
 
-**Estado:** ✅ Header y estructura general OK.
+**Estado:** ✅ Header y estructura general OK (`0xFADA`, versión `0x80000005`).
 ✅ Meta-fields y meta-objects parseados correctamente (nombres sin basura).
 ✅ Field entries de 6 bytes (mf_idx:u16, slot:u16, padding:u16).
-⚠️ Parsing de objetos parcial (muchos resuelven a igObject en ciertos archivos).
-⚠️ Extracción de geometría limitada (solo IGB v5 con scene graph; geometría PS2 usa raw float32).
+✅ 454/483 archivos `.igb` parsean; 29 son datos no-IGB mal etiquetados.
+✅ 313 exportan OBJ (531,307 vértices / 424,771 caras / 1455 mallas) tras
+   recomponer las páginas de static-data; 141 son UI/animación con 0 vértices.
 ⚠️ UV mapping implementado pero no verificado en todos los casos.
-❌ Animaciones/skinning no implementado.
+⚠️ Animaciones/skinning: extracción de datos disponible, uso en mallas 3D pendiente.
 
 ---
 
