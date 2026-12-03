@@ -88,8 +88,10 @@ jobs:
       - name: match check
         run: |
           set -euo pipefail
-          python tools/match_check.py build/match/candidate-best --verbose \
-            | tee build/match/match_check.log
+          for d in candidate-O2 candidate-O1 candidate-O0 candidate-best; do
+            [ -d "build/match/$d" ] || continue
+            python tools/match_check.py "build/match/$d" --verbose --hex
+          done | tee build/match/match_check.log
 
       # Job logs need admin rights to download, but check-run summaries are
       # public: publish the EXACT/SIZE-ONLY/DIFF table for humans and tooling.

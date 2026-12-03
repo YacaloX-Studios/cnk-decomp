@@ -178,7 +178,8 @@ python tools/decomp_split.py SLUS_206.49.c src/decomp   # 440 real / 13,999 stub
   archive, runs the `-O2/-O1/-O0` sweep, merges to
   `build/match/candidate-best/` and uploads `SLUS_206.49_candidate`; the
   job log is mirrored to a public `match summary` check run
-  (`match_check.py --verbose`) because Actions logs need admin rights; the
+  (`match_check.py --verbose --hex`, per-`-O` level) because Actions logs need
+  admin rights; the
   `build` job consumes the candidate and prefers `objdiff-cli report generate`, falling
   back to `decomp_progress.py --candidate ...`; uploads artifact
   `SLUS_206.49_report` via `actions/upload-artifact@v4`; optional POST to

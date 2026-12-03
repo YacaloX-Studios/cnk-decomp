@@ -33,11 +33,13 @@ what CI uploads (the generator still defaults to it for local runs).
   builds `build/match/candidate-best/`, preferring any bin whose size + sha256
   already match the baseline. The whole `build/match` tree is uploaded as
   `SLUS_206.49_candidate` (14-day retention).
-- `match_check.py --verbose` writes the per-function EXACT/SIZE-ONLY/DIFF table
-  to `build/match/match_check.log`; the `publish match summary` step copies it
-  to the job summary and creates a public `match summary` check run (job logs
-  themselves need admin rights to download). The step is `continue-on-error`
-  so fork PRs with a read-only token still pass.
+- `match_check.py --verbose --hex` runs on each `candidate-O{2,1,0}` dir and on
+  `candidate-best`, writing the per-function EXACT/SIZE-ONLY/DIFF table plus the
+  candidate bytes to `build/match/match_check.log`. The `publish match summary`
+  step copies it to the job summary and creates a public `match summary` check
+  run (job logs themselves need admin rights to download), which is how the
+  hex of a non-EXACT candidate can be diffed against the retail ELF locally.
+  The step is `continue-on-error` so fork PRs with a read-only token still pass.
 - `build` has `needs: match` and `if: ${{ !cancelled() }}`: a failed match is
   loud but does not suppress the report/artifact (it falls back to a 0%
   candidate). The candidate artifact is downloaded only when `match` succeeded.

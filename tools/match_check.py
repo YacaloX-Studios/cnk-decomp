@@ -20,6 +20,7 @@ Usage:
     python tools/match_check.py <candidate.elf|.bin|dir>
     python tools/match_check.py --self        # sanity: checkpoint matches itself
     python tools/match_check.py <candidate> --verbose   # per-function rows
+    python tools/match_check.py <candidate> --hex       # + candidate bytes
 """
 import csv
 import hashlib
@@ -49,10 +50,11 @@ def shaf(data):
 def main():
     args = sys.argv[1:]
     verbose = "--verbose" in args
-    args = [a for a in args if a != "--verbose"]
+    hexdump = "--hex" in args
+    args = [a for a in args if a not in ("--verbose", "--hex")]
     if not args:
         sys.stderr.write("usage: python tools/match_check.py <candidate|--self> "
-                         "[--verbose]\n")
+                         "[--verbose] [--hex]\n")
         sys.exit(2)
     candidate = None
     if args[0] == "--self":
@@ -126,6 +128,11 @@ def main():
             if tag != TAG_MISS:
                 print("  %-9s %s  base %4d B  cand %4d B  %s"
                       % (tag, addr, s1, s2, why))
+    if hexdump:
+        print("candidate hex (non-EXACT rows):")
+        for tag, addr, s1, s2, why in out:
+            if tag in (TAG_SIZE, TAG_DIFF) and addr in cand_map:
+                print("  %s %s %s" % (tag, addr, cand_map[addr].hex()))
 
     # show a short worst list (DIFF / MISSING) for human follow-up
     bad = [o for o in out if o[0] in (TAG_DIFF, TAG_MISS)][:10]
