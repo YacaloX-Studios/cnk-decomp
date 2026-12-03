@@ -15,17 +15,31 @@ what CI uploads (the generator still defaults to it for local runs).
 
 | file | triggers | job |
 |---|---|---|
-| `.github/workflows/build.yml` | push, PR, `workflow_dispatch` | syntax-check all `tools/*.py`, smoke-regenerate analysis, host C header check, generate objdiff config, generate + upload versioned report, optional decomp.dev POST |
+| `.github/workflows/build.yml` | push, PR, `workflow_dispatch` | `match`: install i386 libc, fetch/verify ee-gcc 2.96, recompile recovered C at `-O2/-O1/-O0`, merge candidate bins, upload `SLUS_206.49_candidate`; `build`: syntax-check all `tools/*.py`, smoke-regenerate analysis, host C header check, generate objdiff config, generate + upload versioned report from the merged candidate, optional decomp.dev POST |
 | `.github/workflows/decomp-ci.yml` | push, PR | same tool syntax + analysis smoke and host header check, as a focused gate |
 
 `build.yml` specifics:
 
 - `concurrency` group `build-${{ github.ref }}`: a new push cancels the
-  in-flight run for that ref; `main` is never cancelled so its report always
+  in-flight run for that ref; `master` is never cancelled so its report always
   finishes.
+- `match` runs on `ubuntu-latest`; it adds the i386 architecture, installs
+  `libc6:i386`, downloads `ee-gcc2.96.tar.xz` from the decompme release,
+  verifies sha256 `0590d2ca...0a1fd0a`, extracts it and puts `bin/` on
+  `GITHUB_PATH`. `recompile_match.py` adds `-B` for both
+  `lib/gcc-lib/ee/2.96-ee-001003-1/` (cc1/cpp0) and `ee/bin/` (unprefixed
+  `as`), because the 2.96 specs invoke bare tool names.
+- The sweep writes `build/match/candidate-O{2,1,0}/`; `tools/merge_match_candidates.py`
+  builds `build/match/candidate-best/`, preferring any bin whose size + sha256
+  already match the baseline. The whole `build/match` tree is uploaded as
+  `SLUS_206.49_candidate` (14-day retention).
+- `build` has `needs: match` and `if: ${{ !cancelled() }}`: a failed match is
+  loud but does not suppress the report/artifact (it falls back to a 0%
+  candidate). The candidate artifact is downloaded only when `match` succeeded.
 - `strategy.matrix.version: [SLUS_206.49]`, `fail-fast: false`; Python 3.12.
 - Report step prefers `objdiff-cli report generate -o build/<version>/report.json`
-  when that binary exists, otherwise falls back to `tools/decomp_progress.py`.
+  when that binary exists, otherwise falls back to
+  `tools/decomp_progress.py --candidate build/match/candidate-best`.
 - Upload uses `actions/upload-artifact@v4` with `name: SLUS_206.49_report` and
   `if-no-files-found: error`.
 - Publish step is gated by `if: env.DECOMP_DEV_TOKEN != ''` (no-op in forks).
@@ -100,8 +114,10 @@ python tools/decomp_progress.py --check     # asserts 100% with a fully matched 
 ```
 
 Current generated report (`build/` is gitignored; CI rebuilds it from scratch):
-**0.00%** matched (14,439 functions, 5,287,196 bytes), consistent with the
-0 EXACT result of the SN ProDG matching tier (`docs/11_BUILD.md`,
+the CI `match` job now compiles with the real GCC2096 cc1 and feeds the merged
+candidate to the generator. Until a function is byte-exact the report stays at
+**0.00%** matched (14,439 functions, 5,287,196 bytes); the SN ProDG 2.95.3
+result remains the local approximation (`docs/11_BUILD.md`,
 `docs/09_ROADMAP.md`).
 
 ## 4. Registering the project with decomp.dev
@@ -137,11 +153,18 @@ python tools/recovery_asm.py 0x0045d6f0
 # ... write src/decomp/recovered/FUN_0045d6f0.c, set REV=1 in recovery_ledger.csv ...
 make match
 
+# sweep the optimization levels and merge the best bins
+python tools/recompile_match.py -O2 --no-check --fail-on-error `
+    --candidate-dir build/match/candidate-O2
+python tools/merge_match_candidates.py --out-dir build/match/candidate-best `
+    build/match/candidate-O2 build/match/candidate-O1 build/match/candidate-O0
+
 # publish the resulting progress
 python tools/generate_objdiff_config.py --check
-python tools/decomp_progress.py --candidate src/decomp/analysis/recompiled/candidate `
+python tools/decomp_progress.py --candidate build/match/candidate-best `
     --out build/SLUS_206.49/report.json
 ```
 
-CI runs the same checks on every push/PR and stores the report as
-`SLUS_206.49_report`, which is what the decomp.dev badge consumes.
+CI runs the same checks on every push/PR (including the GCC2096 sweep) and
+stores the report as `SLUS_206.49_report`, which is what the decomp.dev badge
+consumes.

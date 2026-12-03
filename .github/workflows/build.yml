@@ -4,17 +4,103 @@ on:
   pull_request:
   workflow_dispatch:
 
-# Serialize per ref — a new push supersedes its in-flight run; main never
-# cancelled so its report always finishes (mirrors crashwoc matching.yml).
+# Serialize per ref — a new push supersedes its in-flight run; the default
+# branch is never cancelled so its report always finishes.
 concurrency:
   group: build-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 permissions:
   contents: read
 
 jobs:
+  # Byte-exact matching loop with the era-correct compiler.  ee-gcc 2.96 is a
+  # Linux i386 ELF binary ("GCC2096", SCE2700 SDK), so the runner needs the
+  # 32-bit libc; the retail ELF itself is NOT needed because the frozen
+  # src/decomp/analysis/match_baseline.csv carries every size + sha256.
+  match:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: install 32-bit runtime for ee-gcc 2.96
+        run: |
+          set -euo pipefail
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libc6:i386
+
+      - name: fetch ee-gcc 2.96 (GCC2096 / SCE2700)
+        env:
+          EE_GCC_URL: https://github.com/decompme/compilers/releases/download/compilers/ee-gcc2.96.tar.xz
+          EE_GCC_SHA256: 0590d2ca9da8f5903889d66761220d14b47a8d14ba987ca53db84a1650a1fd0a
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ee-gcc2.96"
+          curl -fsSL --retry 3 "$EE_GCC_URL" -o "$RUNNER_TEMP/ee-gcc2.96.tar.xz"
+          echo "$EE_GCC_SHA256  $RUNNER_TEMP/ee-gcc2.96.tar.xz" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/ee-gcc2.96.tar.xz" -C "$RUNNER_TEMP/ee-gcc2.96"
+          echo "$RUNNER_TEMP/ee-gcc2.96/bin" >> "$GITHUB_PATH"
+
+      - name: verify ee-gcc 2.96
+        run: |
+          set -euo pipefail
+          EE_ROOT="$RUNNER_TEMP/ee-gcc2.96"
+          EE_LIB="$EE_ROOT/lib/gcc-lib/ee/2.96-ee-001003-1/"
+          EE_BIN="$EE_ROOT/ee/bin/"
+          ee-gcc --version
+          ee-gcc -dumpmachine
+          ee-as --version | head -1
+          test -x "$EE_LIB/cc1"
+          test -x "$EE_LIB/cpp0"
+          test -x "$EE_BIN/as"
+          CC1="$(ee-gcc -B"$EE_LIB" -B"$EE_BIN" -print-prog-name=cc1)"
+          AS="$(ee-gcc -B"$EE_LIB" -B"$EE_BIN" -print-prog-name=as)"
+          echo "cc1: $CC1"
+          echo "as:  $AS"
+
+      - name: recompile recovered functions (-O2/-O1/-O0 sweep)
+        run: |
+          set -euo pipefail
+          mkdir -p build/match
+          for opt in 2 1 0; do
+            echo "::group::ee-gcc -O$opt"
+            python tools/recompile_match.py -O$opt --no-check --fail-on-error \
+              --candidate-dir "build/match/candidate-O$opt" \
+              | tee "build/match/recompile-O$opt.log"
+            echo "::endgroup::"
+          done
+
+      - name: merge candidate bins (EXACT preferred)
+        run: |
+          set -euo pipefail
+          python tools/merge_match_candidates.py \
+            --out-dir build/match/candidate-best \
+            build/match/candidate-O2 build/match/candidate-O1 build/match/candidate-O0
+
+      - name: match check
+        run: |
+          set -euo pipefail
+          python tools/match_check.py build/match/candidate-best \
+            | tee build/match/match_check.log
+
+      - name: upload candidate bins
+        uses: actions/upload-artifact@v4
+        with:
+          name: SLUS_206.49_candidate
+          path: build/match
+          if-no-files-found: error
+          retention-days: 14
+
   build:
+    needs: match
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -28,6 +114,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+
+      - name: download candidate bins (if the match job produced them)
+        if: needs.match.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: SLUS_206.49_candidate
+          path: build/match
 
       - name: python syntax check (tools)
         run: |
@@ -54,12 +147,16 @@ jobs:
 
       - name: generate decomp.dev progress report (guide step 4)
         run: |
+          set -euo pipefail
           mkdir -p build/${{ matrix.version }}
+          CAND=build/match/candidate-best
+          if [ -d "$CAND" ]; then CAND_ARG="--candidate $CAND"; else CAND_ARG=""; fi
           # Prefer objdiff-cli if available (dtk-template/melee style), fallback to python generator
           if command -v objdiff-cli >/dev/null 2>&1; then
-            objdiff-cli report generate -o build/${{ matrix.version }}/report.json || python tools/decomp_progress.py --out build/${{ matrix.version }}/report.json
+            objdiff-cli report generate -o build/${{ matrix.version }}/report.json || \
+              python tools/decomp_progress.py $CAND_ARG --out build/${{ matrix.version }}/report.json
           else
-            python tools/decomp_progress.py --out build/${{ matrix.version }}/report.json
+            python tools/decomp_progress.py $CAND_ARG --out build/${{ matrix.version }}/report.json
           fi
           cat build/${{ matrix.version }}/report.json
 

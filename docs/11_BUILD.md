@@ -48,9 +48,12 @@ The retail binary self-identifies its build tools in strings:
   `https://github.com/decompme/compilers/releases/download/compilers/ee-gcc2.96.tar.xz`,
   sha256 `0590d2ca9da8f5903889d66761220d14b47a8d14ba987ca53db84a1650a1fd0a`
   (verified). Contents are **Linux i386 ELF** (`cc1`, `cc1plus`, `cpp0`,
-  `ee-as`, `ee-cpp`), so they need WSL2 + `libc6:i386` (or a Linux box). WSL
-  installation was staged but cancelled (UAC denied) — this is the outstanding
-  lever for reaching EXACT. The Win32 ProDG fallback is 2.95.3, not 2.96.
+  `ee-as`, `ee-cpp`), so they need `libc6:i386` on Linux. The CI `match` job
+  (`.github/workflows/build.yml`) installs that runtime on `ubuntu-latest`,
+  verifies the sha256, extracts the archive and runs the `-O2/-O1/-O0` sweep —
+  no local WSL2 install or retail ELF required. Local WSL2 + `libc6:i386` is
+  still the way to reproduce it by hand. The Win32 ProDG fallback is 2.95.3,
+  not 2.96.
 
 ## Quick start
 
@@ -64,8 +67,13 @@ python tools/build_check.py --no-warn        # suppress -Wall/-Wextra noise
 python tools/match_baseline.py SLUS_206.49   # (re)freeze baseline if ELF changes
 python tools/match_check.py --self           # sanity: 100% parity by construction
 make match                                  # recompile_match.py + per-function parity
+python tools/recompile_match.py -O2 --no-check --fail-on-error `
+    --candidate-dir build/match/candidate-O2
+python tools/merge_match_candidates.py --out-dir build/match/candidate-best `
+    build/match/candidate-O2 build/match/candidate-O1 build/match/candidate-O0
 python tools/generate_objdiff_config.py      # objdiff.json for decomp.dev
-python tools/decomp_progress.py --out build/SLUS_206.49/report.json
+python tools/decomp_progress.py --candidate build/match/candidate-best `
+    --out build/SLUS_206.49/report.json
 ```
 
 `tools/build_check.py` prints the resolved compiler and emits a readable FATAL
@@ -82,6 +90,10 @@ in definition order.
 - **SN-EE -O2:** 6/6 compile, 4 SIZE-ONLY, 2 DIFF, 0 EXACT. The gap is
   instruction selection (e.g. `FUN_00114cf0` wants `lui $v1` + store in the
   `jr` delay slot); see `docs/09_ROADMAP.md`.
+- **CI GCC2096 sweep:** `.github/workflows/build.yml` now runs the real 2.96
+  cc1 on `ubuntu-latest` for `-O2`, `-O1` and `-O0`, merges the best bins and
+  feeds them to `decomp_progress.py`. The badge reflects the CI result, not the
+  local SN approximation.
 - **decomp.dev report:** `build/SLUS_206.49/report.json` = 0.00% matched over
   14,439 functions / 5,287,196 bytes (no candidate is byte-exact yet).
 
@@ -105,5 +117,7 @@ in definition order.
 | `Makefile` | `check`, `check-ee`, `match`, `clean` targets |
 | `include/engine/*.h` | promoted structs, seeds, prototypes, recovered drafts |
 | `src/decomp/analysis/match_baseline.csv` | frozen per-function bytes + sha256 |
-| `src/decomp/analysis/recompiled/candidate/<addr>.bin` | recompiled candidates |
+| `src/decomp/analysis/recompiled/candidate/<addr>.bin` | recompiled candidates (default dir) |
+| `build/match/candidate-O{2,1,0}/<addr>.bin` | CI per-optimization sweep |
+| `build/match/candidate-best/<addr>.bin` | merged bins, EXACT candidates preferred |
 | `build/<version>/report.json` | versioned decomp.dev report (see `docs/12_CI_PROGRESS.md`) |

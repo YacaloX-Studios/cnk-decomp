@@ -23,6 +23,13 @@ order to the symbol list for multi-function files (FUN_x_a, FUN_x_b, ...).
 Usage:
     python tools/recompile_match.py            # build candidate/ + run match_check
     python tools/recompile_match.py --no-check # build candidate/ only
+    python tools/recompile_match.py -O2 --candidate-dir build/match/candidate-O2
+    python tools/recompile_match.py --fail-on-error   # CI: non-zero on any gap
+
+When several recovered functions fall inside one baseline symbol span (the
+Ghidra registry groups adjacent functions, e.g. 0x0053fd80 = 112 B covers
+FUN_0053fd80_a + FUN_0053fd80_b), the fragments are assembled into the full
+baseline row before the size/sha256 check.
 """
 import argparse
 import os
@@ -193,10 +200,59 @@ def elf_symbols(data):
     return syms
 
 
+def write_candidate_bins(fragments, base_sizes, cand_dir):
+    """Assemble per-symbol fragments into baseline spans and write <addr>.bin.
+
+    A baseline row can cover several recovered functions (the Ghidra registry
+    groups adjacent symbols), so fragments are placed at their offset inside
+    the row.  Returns (bins_written, partial_spans) where partial_spans is a
+    list of (addr, covered_bytes, size) for rows not fully covered.
+    """
+    emitted = set()
+    partial = []
+    written = 0
+    for addr, size in sorted(base_sizes.items()):
+        inside = sorted((fa, fb) for fa, fb in fragments.items()
+                        if addr <= fa < addr + size)
+        if not inside:
+            continue
+        if len(inside) == 1 and inside[0][0] == addr and len(inside[0][1]) == size:
+            buf = inside[0][1]
+        else:
+            buf = bytearray(size)
+            mask = bytearray(size)
+            for fa, fb in inside:
+                off = fa - addr
+                n = min(len(fb), size - off)
+                buf[off:off + n] = fb[:n]
+                mask[off:off + n] = b"\x01" * n
+            buf = bytes(buf)
+            if not all(mask):
+                partial.append((addr, sum(mask), size))
+        with open(os.path.join(cand_dir, "0x%08x.bin" % addr), "wb") as f:
+            f.write(buf)
+        written += 1
+        emitted.update(fa for fa, _ in inside)
+
+    # Keep any fragment outside a baseline span at its own address for
+    # inspection (match_check ignores addresses absent from the baseline).
+    for fa, fb in sorted(fragments.items()):
+        if fa in emitted:
+            continue
+        with open(os.path.join(cand_dir, "0x%08x.bin" % fa), "wb") as f:
+            f.write(fb)
+        written += 1
+    return written, partial
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-check", action="store_true",
                     help="build candidate/ but do not run match_check")
+    ap.add_argument("--candidate-dir", default=RDIR,
+                    help="output directory for <addr>.bin (default: %s)" % RDIR)
+    ap.add_argument("--fail-on-error", action="store_true",
+                    help="exit non-zero on compile/dump failures or empty output")
     ap.add_argument("-O", dest="opt", default="0",
                     help="optimization level (default 0; try -O2 for size signal)")
     args = ap.parse_args()
@@ -241,6 +297,25 @@ def main():
         tier,
         " (SN ProDG 2.95.3)" if is_sn else (" (via zig cc)" if zig else " (%s)" % cc)))
 
+    # ee-gcc 2.96 (Linux i386 build) keeps cc1 in <prefix>/lib/gcc-lib/ee/
+    # 2.96-ee-001003-1/.  The driver normally finds it relative to its own
+    # path, but -B makes the lookup explicit (and survives symlinked installs).
+    cc_path = cc if os.path.isabs(cc) else which(cc)
+    ee_b = []
+    if tier == "EE" and cc == "ee-gcc" and cc_path:
+        prefix = os.path.dirname(os.path.dirname(os.path.abspath(cc_path)))
+        libdir = os.path.join(prefix, "lib", "gcc-lib", "ee",
+                              "2.96-ee-001003-1")
+        bindir = os.path.join(prefix, "ee", "bin")
+        # The 2.96 specs invoke bare `cc1`, `cpp0` and `as` (not ee-*), so
+        # both the compiler lib dir and the unprefixed assembler dir need -B.
+        if os.path.isdir(libdir):
+            ee_b.append("-B" + libdir + os.sep)
+        if os.path.isdir(bindir):
+            ee_b.append("-B" + bindir + os.sep)
+        if ee_b:
+            print("ee-gcc 2.96 support dirs: %s" % ", ".join(ee_b))
+
     # baseline sizes for zero-padding candidate bins (linker alignment parity)
     base_sizes = {}
     bl_csv = os.path.join(ROOT, "src", "decomp", "analysis", "match_baseline.csv")
@@ -253,13 +328,19 @@ def main():
                 except (KeyError, ValueError):
                     pass
 
-    os.makedirs(RDIR, exist_ok=True)
-    for f in os.listdir(RDIR):
-        os.remove(os.path.join(RDIR, f))
+    cand_dir = args.candidate_dir
+    os.makedirs(OUT, exist_ok=True)
+    os.makedirs(cand_dir, exist_ok=True)
+    for f in os.listdir(cand_dir):
+        if f.endswith(".bin"):
+            os.remove(os.path.join(cand_dir, f))
 
     files = sorted(os.listdir(REC))
     printed = []
+    fragments = {}       # addr -> raw function bytes
     n_ok = 0
+    n_fail = 0
+    n_dump_fail = 0
     for fn in files:
         if not fn.endswith(".c"):
             continue
@@ -279,11 +360,22 @@ def main():
                    "-ffunction-sections"]
             if tier == "MIPS":
                 cmd += ["-target", "mips-linux-gnu", "-mabi=32"]
+        elif tier == "EE":
+            # ee-gcc 2.96 (GCC2096/SCE2700) predates -std=c11 and ships no libc
+            # headers; use the repo mini stdint + the era's gnu89 dialect.
+            # -G0 matches retail absolute global addressing (lui/addiu, no $gp
+            # small-data), and -ffunction-sections gives one .text.<sym> each.
+            cmd = [cc] + ee_b + [
+                   "-I", SN_INCLUDE,
+                   "-I", os.path.join(ROOT, "include", "engine"),
+                   "-std=gnu89", "-G0",
+                   "-O" + args.opt, "-c", "-o", ob, src] + cc_flags
         else:
             cmd = [cc, "-I", os.path.join(ROOT, "include", "engine"),
                    "-std=" + CSTD, "-O" + args.opt, "-c", "-o", ob, src] + cc_flags
         r = subprocess.run(cmd, capture_output=True, text=True)
         if r.returncode != 0:
+            n_fail += 1
             printed.append("COMPILE-FAIL  %-20s %s" %
                            (fn, (r.stderr or "").strip().splitlines()[:1]))
             continue
@@ -297,13 +389,15 @@ def main():
                 sec = ".text." + sym
                 blob = extract_from_elf(ob_data, sec) if not objcopy else None
                 if objcopy and not blob:
-                    dst = os.path.join(RDIR, "0x%08x.bin" % addr)
+                    tmp = ob + ".dump"
                     r2 = subprocess.run(
-                        [objcopy, "--dump-section", "%s=%s" % (sec, dst), ob],
+                        [objcopy, "--dump-section", "%s=%s" % (sec, tmp), ob],
                         capture_output=True, text=True)
-                    if r2.returncode == 0 and os.path.exists(dst) and \
-                            os.path.getsize(dst) > 0:
-                        blob = open(dst, "rb").read()
+                    if r2.returncode == 0 and os.path.exists(tmp) and \
+                            os.path.getsize(tmp) > 0:
+                        blob = open(tmp, "rb").read()
+                    if os.path.exists(tmp):
+                        os.remove(tmp)
                 if not blob and sym in syms:
                     val, sz = syms[sym]  # symtab slice (SN objects: single .text)
                     for sname, sblob in elf_sections(ob_data):
@@ -311,16 +405,12 @@ def main():
                             blob = sblob[val:val + sz]
                             break
                 if blob:
-                    want = base_sizes.get(addr)
-                    if want and len(blob) < want:
-                        blob = blob + b"\x00" * (want - len(blob))  # link padding parity
-                    dst = os.path.join(RDIR, "0x%08x.bin" % addr)
-                    with open(dst, "wb") as f:
-                        f.write(blob)
+                    fragments[addr] = blob
                     bytes_ok += len(blob)
                     printed.append("DUMPED       %-20s %-36s 0x%08x (%d B)" %
                                    (fn, sym, addr, len(blob)))
                 else:
+                    n_dump_fail += 1
                     printed.append("DUMP-FAIL    %-20s %s (%s)" %
                                    (fn, sym, (r.stderr or "").strip()[:80]))
         if bytes_ok == 0 and tier != "HOST":
@@ -328,18 +418,37 @@ def main():
         if tier == "HOST":
             printed.append("COMPILED     %-20s (host tier: no bytes, syntax OK)" % fn)
 
+    # Assemble fragments into baseline symbol spans.  The Ghidra registry
+    # groups adjacent functions under one symbol (0x0053fd80 = 112 B covers
+    # FUN_0053fd80_a + FUN_0053fd80_b), so a per-symbol bin would be too short.
+    written, partial = write_candidate_bins(fragments, base_sizes, cand_dir)
+    for addr, covered, size in partial:
+        printed.append("PARTIAL      %-20s 0x%08x (%d/%d B covered)" %
+                       ("baseline span", addr, covered, size))
+
     print("\n".join(printed))
     print("recovered files compiled clean: %d / %d" % (n_ok, len(files)))
     if tier == "HOST":
         print("HOST tier: no byte extraction - use --zig or ee-gcc for matching.")
     else:
-        nbin = sum(1 for f in os.listdir(RDIR))
-        print("candidate dir: %s (%d function bins)" % (RDIR, nbin))
+        print("candidate dir: %s (%d function bins)" % (cand_dir, written))
+
+    if args.fail_on_error:
+        if n_fail or n_dump_fail:
+            sys.stderr.write("ERROR: %d compile failure(s), %d dump failure(s)\n"
+                             % (n_fail, n_dump_fail))
+            sys.exit(3)
+        if tier == "HOST":
+            sys.stderr.write("ERROR: host tier cannot extract bytes; use ee-gcc\n")
+            sys.exit(4)
+        if written == 0:
+            sys.stderr.write("ERROR: no candidate bins produced\n")
+            sys.exit(5)
 
     if not args.no_check:
         print("\n--- match_check ---")
         subprocess.run([sys.executable, os.path.join(TOOLS, "match_check.py"),
-                        RDIR])
+                        cand_dir])
 
 
 if __name__ == "__main__":

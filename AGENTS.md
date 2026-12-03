@@ -154,6 +154,16 @@ python tools/decomp_split.py SLUS_206.49.c src/decomp   # 440 real / 13,999 stub
   `mips64r5900el-ps2-elf-gcc` / `ee-gcc` (ps2dev EE, real R5900 bytes) >
   mips-linux-gnu > host gcc/clang/zig (syntax only). SN-EE (ProDG 2.95.3) is
   auto-detected via `CNK_SN_GCC` and slices functions from the object symtab.
+  `--candidate-dir DIR` separates optimization sweeps; `--fail-on-error` makes
+  CI exit non-zero on compile/dump failures or an empty candidate set. When a
+  baseline row spans several recovered functions (`0x0053fd80` = 112 B covers
+  `FUN_0053fd80_a` + `FUN_0053fd80_b`), fragments are placed at their offset
+  inside the row and truncated/padded to the baseline size, so the size+sha256
+  check is meaningful.
+- **Candidate merge** (`tools/merge_match_candidates.py`): takes several
+  candidate dirs (e.g. `-O2`, `-O1`, `-O0`), prefers the first bin whose size
+  **and** sha256 equal the baseline, and writes one `candidate-best/` dir for
+  `match_check.py` / `decomp_progress.py`.
 - **objdiff config** (`tools/generate_objdiff_config.py`, `objdiff.json`):
   regenerates the committed objdiff config (`$schema`, `progress_categories`,
   one synthetic `main` unit until splat is wired). `--check` verifies units
@@ -163,10 +173,14 @@ python tools/decomp_split.py SLUS_206.49.c src/decomp   # 440 real / 13,999 stub
   (size+sha256 must both match to count). No candidate = valid 0% report.
   `--check` asserts a fully matched candidate would be 100%.
 - **CI / progress publishing** (`.github/workflows/build.yml`,
-  `.github/workflows/decomp-ci.yml`): version matrix `SLUS_206.49`; prefers
-  `objdiff-cli report generate`, falls back to `decomp_progress.py`; uploads
-  artifact `SLUS_206.49_report` via `actions/upload-artifact@v4`; optional
-  POST to decomp.dev gated by `secrets.DECOMP_DEV_TOKEN` (no-op in forks).
+  `.github/workflows/decomp-ci.yml`): version matrix `SLUS_206.49`; the
+  `match` job installs `libc6:i386`, fetches the sha256-pinned ee-gcc 2.96
+  archive, runs the `-O2/-O1/-O0` sweep, merges to
+  `build/match/candidate-best/` and uploads `SLUS_206.49_candidate`; the
+  `build` job consumes it and prefers `objdiff-cli report generate`, falling
+  back to `decomp_progress.py --candidate ...`; uploads artifact
+  `SLUS_206.49_report` via `actions/upload-artifact@v4`; optional POST to
+  decomp.dev gated by `secrets.DECOMP_DEV_TOKEN` (no-op in forks).
   `.gitignore` excludes `config.yml`, `.github/workflows/config.yml`,
   `db.sqlite`, `jobs.sqlite` so local decomp.dev server tokens/state never get
   committed. Never re-add a PAT to a workflow file — revoke leaked ones.
@@ -191,10 +205,12 @@ sha256 0590d2ca9da8f5903889d66761220d14b47a8d14ba987ca53db84a1650a1fd0a   (VERIF
 
 Contents are **Linux i386 ELF** binaries (`bin/ee-as`, `bin/ee-cpp`,
 `lib/gcc-lib/ee/2.96-ee-001003-1/{cc1,cc1plus,cpp0}`) — they do NOT run on
-Windows natively. Options: WSL2 + `libc6:i386` (standard route), or a Linux
-box/container. A Win32-native fallback exists (`ee-gcc2.95.3-136.tar.gz`,
-SN ProDG v1.36, same release page) but is GCC 2.95.3 — wrong codegen for
-CNK's 2.96 build.
+Windows natively. **CI is the supported execution path** (`match` job:
+`ubuntu-latest` + `libc6:i386`, sha256-verified download, `-B` for
+`lib/gcc-lib/ee/2.96-ee-001003-1/` and `ee/bin/`). Local alternatives are
+WSL2 + `libc6:i386` or a Linux box/container. A Win32-native fallback exists
+(`ee-gcc2.95.3-136.tar.gz`, SN ProDG v1.36, same release page) but is GCC
+2.95.3 — wrong codegen for CNK's 2.96 build.
 
 Modern ps2dev EE tier (installed at
 `F:\Descargas\ps2dev-windows-latest.tar\ps2dev`, GCC 15.2.0 target
@@ -242,10 +258,10 @@ Status after first SN-EE run (-O2): **6/6 recovered files compile, 4 of 7
 function bins SIZE-ONLY, 2 DIFF, 0 EXACT** (GCC 15 tier had been 7 DIFF).
 Remaining gap is instruction selection (e.g. FUN_00114cf0 wants
 `lui $v1/sw-offset` + store sunk into the `jr` delay slot — v0 reserved
-hints the original returned something). Next lever: the actual GCC2096 cc1
-(Linux i386 ELF, already downloaded+sha-verified at temp
-`opencode/ee-gcc2.96/`) needs WSL2 + libc6:i386; WSL install was staged but
-cancelled (UAC denied). Add `...\ps2dev\ee\bin` to PATH for the modern tier.
+hints the original returned something). The GCC2096 cc1 now runs in CI
+(`match` job) with the `-O2/-O1/-O0` sweep; its merged candidate is what
+feeds the decomp.dev report. Local WSL2 is no longer required for the loop.
+Add `...\ps2dev\ee\bin` to PATH for the modern tier.
 - **Conflict triage + hub dissection** (`tools/triage_conflicts.py`,
   `tools/dissect_hubs.py`): the human-review toolkit. Triage ranks all
   type-conflicts by class S-S > S-I > P-I (`conflicts_priority.csv`,
