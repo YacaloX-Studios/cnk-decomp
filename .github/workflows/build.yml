@@ -12,6 +12,7 @@ concurrency:
 
 permissions:
   contents: read
+  checks: write
 
 jobs:
   # Byte-exact matching loop with the era-correct compiler.  ee-gcc 2.96 is a
@@ -87,8 +88,31 @@ jobs:
       - name: match check
         run: |
           set -euo pipefail
-          python tools/match_check.py build/match/candidate-best \
+          python tools/match_check.py build/match/candidate-best --verbose \
             | tee build/match/match_check.log
+
+      # Job logs need admin rights to download, but check-run summaries are
+      # public: publish the EXACT/SIZE-ONLY/DIFF table for humans and tooling.
+      - name: publish match summary
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          LOG=build/match/match_check.log
+          if [ ! -f "$LOG" ]; then
+            echo "no match log (earlier step failed)" >&2
+            exit 0
+          fi
+          cat "$LOG" >> "$GITHUB_STEP_SUMMARY"
+          TITLE="$(sed -n '2p' "$LOG")"
+          jq -n --rawfile summary "$LOG" --arg sha "$GITHUB_SHA" \
+                --arg title "$TITLE" \
+            '{name:"match summary", head_sha:$sha, status:"completed",
+              conclusion:"success",
+              output:{title:$title, summary:$summary}}' \
+            | gh api "repos/$GITHUB_REPOSITORY/check-runs" --input - >/dev/null
 
       - name: upload candidate bins
         uses: actions/upload-artifact@v4

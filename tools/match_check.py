@@ -19,6 +19,7 @@ registers, etc.) - the classic "almost" state.
 Usage:
     python tools/match_check.py <candidate.elf|.bin|dir>
     python tools/match_check.py --self        # sanity: checkpoint matches itself
+    python tools/match_check.py <candidate> --verbose   # per-function rows
 """
 import csv
 import hashlib
@@ -47,8 +48,11 @@ def shaf(data):
 
 def main():
     args = sys.argv[1:]
+    verbose = "--verbose" in args
+    args = [a for a in args if a != "--verbose"]
     if not args:
-        sys.stderr.write("usage: python tools/match_check.py <candidate|--self>\n")
+        sys.stderr.write("usage: python tools/match_check.py <candidate|--self> "
+                         "[--verbose]\n")
         sys.exit(2)
     candidate = None
     if args[0] == "--self":
@@ -115,6 +119,13 @@ def main():
               sum([sizeonly, differ, missing]))
     else:
         print("GAP: no candidate file match yet - recompile and re-run")
+
+    if verbose:
+        print("per-function (candidate present):")
+        for tag, addr, s1, s2, why in out:
+            if tag != TAG_MISS:
+                print("  %-9s %s  base %4d B  cand %4d B  %s"
+                      % (tag, addr, s1, s2, why))
 
     # show a short worst list (DIFF / MISSING) for human follow-up
     bad = [o for o in out if o[0] in (TAG_DIFF, TAG_MISS)][:10]
