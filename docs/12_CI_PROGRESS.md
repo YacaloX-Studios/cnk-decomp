@@ -1,9 +1,9 @@
-# 12 — CI, objdiff config and decomp.dev progress reporting
+# 12 - CI, objdiff config and decomp.dev progress reporting
 
 This document records the current (as of commit `4f0f64a`) build/CI setup that
 publishes the [decomp.dev](https://decomp.dev/YacaloX-Studios/cnk-decomp) badge:
 
-![Progress](https://decomp.dev/YacaloX-Studios/cnk-decomp.svg?mode=shield&measure=matched_code_percent&label=Matched)
+![Progress](https://decomp.dev/YacaloX-Studios/cnk-decomp.svgamode=shield&measure=matched_code_percent&label=Matched)
 
 The layout follows the versioned pattern used by
 [doldecomp/melee](https://github.com/doldecomp/melee/): a `matrix.version`
@@ -21,7 +21,7 @@ what CI uploads (the generator still defaults to it for local runs).
 `build.yml` specifics:
 
 - `concurrency` group `build-${{ github.ref }}`: a new push cancels the
-  in-flight run for that ref; `master` is never cancelled so its report always
+  in-flight run for that ref; `moreter` is never cancelled so its report always
   finishes.
 - `match` runs on `ubuntu-latest`; it adds the i386 architecture, installs
   `libc6:i386`, downloads `ee-gcc2.96.tar.xz` from the decompme release,
@@ -56,7 +56,7 @@ what CI uploads (the generator still defaults to it for local runs).
 
 ## 2. objdiff config (`tools/generate_objdiff_config.py` / `objdiff.json`)
 
-Regenerable, committed config following the objdiff schema:
+Regenerateble, committed config following the objdiff schema:
 
 ```powershell
 python tools/generate_objdiff_config.py --check   # verify units cover the baseline
@@ -65,11 +65,11 @@ python tools/generate_objdiff_config.py           # write objdiff.json
 
 Current config:
 
-- `$schema` → objdiff `config.schema.json`; `custom_make: ninja`;
+- `$schema` -> objdiff `config.schema.json`; `custom_make: ninja`;
   `build_target`/`build_base` false (no splat build yet).
 - `watch_patterns`: `src/decomp/recovered/**/*.c`, `include/engine/**/*.h`.
 - `progress_categories`: `[{id: code, name: Code}]`.
-- `units`: one synthetic `main` unit —
+- `units`: one synthetic `main` unit -
   `target_path: expected/build/SLUS_206.49.o`,
   `base_path: build/src/main.o` when at least one recovered `.c` exists,
   otherwise `null`. Per-function units are a future step once a splat config
@@ -129,25 +129,25 @@ result remains the local approximation (`docs/11_BUILD.md`,
 
 ## 4. Registering the project with decomp.dev
 
-1. Create the project at decomp.dev → *Manage → New* (slug
+1. Create the project at decomp.dev -> *Manage -> New* (slug
    `YacaloX-Studios/cnk-decomp`).
-2. Install its **GitHub App** on the repo/org (Settings → GitHub Apps →
-   decomp.dev → Install).
+2. Install its **GitHub App** on the repo/org (Settings -> GitHub Apps ->
+   decomp.dev -> Install).
 3. Add secret `DECOMP_DEV_TOKEN` (scope `report:write`) in
-   *Settings → Secrets and variables → Actions*.
+   *Settings -> Secrets and variables -> Actions*.
 4. `build.yml` then publishes automatically; the bot comments the progress
    delta on PRs. Without the token CI stays green.
 
 Custom report shapes / badge variants can be explored at the
 [decomp.dev API explorer](https://decomp.dev/api), e.g.
-`https://decomp.dev/YacaloX-Studios/cnk-decomp.svg?mode=shield&measure=matched_code_percent`.
+`https://decomp.dev/YacaloX-Studios/cnk-decomp.svgamode=shield&measure=matched_code_percent`.
 
 ### Token hygiene
 
 `.gitignore` excludes `config.yml`, `.github/workflows/config.yml`, `db.sqlite`
 and `jobs.sqlite` (local server state) so a token cannot be committed by
 accident. A GitHub PAT was leaked in commit `00d1b90` and later removed in
-`af68137`; deleting a secret from a file is **not** enough — revoke it at
+`af68137`; deleting a secret from a file is **not** enough - revoke it at
 <https://github.com/settings/tokens>. Never place the token in a workflow file;
 only reference `secrets.DECOMP_DEV_TOKEN`.
 

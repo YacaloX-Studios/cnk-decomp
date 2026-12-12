@@ -1,101 +1,66 @@
-# IGB variant classification (from gfc_extracted/*.igb)
+# IGB Variant Classification (`gfc_extracted/*.igb`)
 
 Total `.igb` files: 483
 
-## Estado del parser (tras el soporte de slot-binary en `igb_lib.IGB`)
+## Parser Status (after slot-binary support in `igb_lib.IGB`)
 
-- **Parseean OK (igb_lib.IGB): 454** de 483.
-  - v2 "limpio" (CRC-match, tamaños 6K–55K): refs/objects/data completos, geometría exportable.
-  - **Slot binario 64KB** (`len==0x10000`, magic `0xFADA`@40): la mayoría de chars/karts/tracks/
-    mptracks/trophychars. Parsean igual: son IGB v2 con **counts de sección inflados** (describen
-    el slot reservado de 64KB, no el payload real) y los **bloques de static-data paginados**
-    (suman >64KB → no caben en el archivo).
-- **No son IGB (29):** fallan `ValueError('not an IGB file (magic ...)')`. Contenido no-IGB
-  clasificado `.igb` por magic-fallback del extractor: texto `0A0D2930`/`3B3B3B3B` (LevelInfo),
-  `0x64726177`="draw" (texto), `0x614D7265`="arma", `0x0B000073`, `0x0000000E`, `0xFFFFFFFF`
-  (fill), PNG mislabeled. Son data, no mallas.
+- **Parse OK (`igb_lib.IGB`): 454 / 483**.
+  - "Clean" v2 (CRC match, sizes 6K-55K): refs/objects/data complete, geometry exportable.
+  - **64 KB binary slot** (`len==0x10000`, magic `0xFADA`@40): most chars/karts/tracks/mptracks/trophychars. They parse the same way: IGB v2 with **inflated section counts** (they describe the reserved 64 KB slot, not the real payload) and **paged static-data blocks** (total > 64 KB, so they do not fit in the file).
+- **Not IGB (29):** fail with `ValueError('not an IGB file (magic ...)')`. Non-IGB content classified as `.igb` by the extractor's magic fallback: text `0A0D2930`/`3B3B3B3B` (LevelInfo), `0x64726177`="draw" (text), `0x614D7265`="arma", `0x0B000073`, `0x0000000E`, `0xFFFFFFFF` (fill), mislabeled PNG. These are data, not meshes.
 
-## Por qué fallaba el slot binario 64KB antes de `igb_lib` (y por qué ya no)
+## Why the 64 KB Slot Binary Failed Before `igb_lib` (and Why It Works Now)
 
-La variante "slot binario CNK" **no era un formato distinto**: es IGB v2 envuelto en un slot
-de 65536 bytes:
+The "CNK slot binary" variant was **not a different format**: it is IGB v2 wrapped in a 65,536-byte slot:
 
 ```
 [5 x (size:u32, count:u32)][magic 0xFADA][version 0x80000005]
 [types][shader][structs][refs][top][objects][static-data]
-[0xFFFFFFFF / trailer / relleno 0x00 hasta 65536]
+[0xFFFFFFFF / trailer / 0x00 padding up to 65536]
 ```
 
-- `size@0` (= `u32@0`, p.ej. coco=0x8C78, crash=0xF4A0) apunta a un `0xFFFFFFFF` en el
-  interior del archivo, pero **no es un terminador de sección** — es un campo `u3=-1` de un
-  DATA ref real. No debe usarse como límite.
-- Los **counts de sección están inflados** (reservan el slot): `refs`/`objects`/`data` pueden
-  declarar miles de entradas pero el payload real es menor. Tipos (49) y structs (~83-92) sí
-  son fiables.
-- Los **bloques de static-data** totalizan 1.1–1.2 MB (p.ej. arena2=664 refs DATA que suman
-  1,187,741 B) → **no caben en un solo archivo de 64KB**. El slot es un window de la escena
-  virtual; la geometría (igGeometry/igVertexArray) está descrita en los objetos, pero los
-  buffers de vértices referenciados **continúan en los frames STBL que siguen al slot en el
-  GOB** (páginas de datos de 64KB). Se recuperan concatenando el tail del slot + esas páginas
-  (véase "La static-data paginada SÍ es recuperable" más abajo).
+- `size@0` (= `u32@0`, e.g. coco=0x8C78, crash=0xF4A0) points to a `0xFFFFFFFF` inside the file, but **it is not a section terminator** - it is a real DATA ref `u3=-1` field. It must not be used as a boundary.
+- **Section counts are inflated** (they reserve the slot): `refs`/`objects`/`data` can declare thousands of entries but the real payload is smaller. Types (49) and structs (~83-92) are reliable.
+- **Static-data blocks** total 1.1-1.2 MB (e.g. arena2 = 664 DATA refs totaling 1,187,741 B) -> **they do not fit in a single 64 KB file**. The slot is a scene window; geometry (`igGeometry`/`igVertexArray`) is described by objects, but the referenced vertex buffers **continue in the STBL frames that follow the slot in the GOB** (64 KB data pages). They are recovered by concatenating the slot tail + those pages.
 
-### Fixes aplicados en `igb_lib.IGB`
+### Fixes Applied in `igb_lib.IGB`
 
-1. `_read_refs`: rompe cuando la entrada deja de parecer un ref válido (`ref_type∉{3,4}`,
-   `ref_size∉{16,28}`, `ref_unk≠0`) en vez de confiar en el count inflado.
-2. `_read_objects`: rompe en `struct_id==0xFFFFFFFF` / `size<8`; si un blob final se corta en
-   EOF, conserva lo que quepa y para.
-3. `_read_static_data`: rompe si `ds` es `0xFFFFFFFF` o excede los bytes restantes (data paginada).
-4. `_read_all`: tolera `struct.error` en `top_object` (EOF en slots truncados).
-5. `data_is_complete()` + `reconstruct_data_blocks()`: re-slicen los DATA-ref blocks desde el
-   stream slot-tail + páginas siguientes del GOB (ver `extract_gfc.GobFrameIndex`).
+1. `_read_refs`: stop when an entry no longer looks like a valid ref (`ref_type not in {3,4}`, `ref_size not in {16,28}`, `ref_unk != 0`) instead of trusting the inflated count.
+2. `_read_objects`: stop on `struct_id==0xFFFFFFFF` / `size<8`; if a final blob is cut by EOF, keep what fits and stop.
+3. `_read_static_data`: stop if `ds` is `0xFFFFFFFF` or exceeds remaining bytes (paged data).
+4. `_read_all`: tolerate `struct.error` in `top_object` (EOF in truncated slots).
+5. `data_is_complete()` + `reconstruct_data_blocks()`: re-slice DATA-ref blocks from the slot-tail + following GOB pages stream.
 
-`debug_geom.load_igb` ahora delega en `igb_lib.IGB` y devuelve el mismo tuple
-`(types, structs, refs, objs, data_blocks, top)` que espera `extract_geometry.py`.
+`debug_geom.load_igb` now delegates to `igb_lib.IGB` and returns the same tuple `(types, structs, refs, objs, data_blocks, top)` expected by `extract_geometry.py`.
 
-## Resultados de exportación de geometría (extract_geometry.py sobre los 483 .igb)
+## Geometry Export Results (`extract_geometry.py` over 483 `.igb` files)
 
-| Resultado | Cantidad |
-|-----------|----------|
-| OBJ con vértices | **313** (531,307 vértices / 424,771 caras / 1455 mallas; p.ej. arena2→32 mallas, 25,036v/18,730f, crash→chasis 6 mallas, coco→rig) |
-| Parsean pero 0 vértices | 141 (UI buttons con `prim_ref=INVALID`, levelinfo, anim-cam, fonts) |
-| Error en el walk de geometría | **0** (la data paginada ya se recompone) |
-| No IGB (29) | los de la tabla de arriba |
+| Result | Count |
+|--------|-------|
+| OBJ with vertexs | **313** (531,307 vertexs / 424,771 faces / 1,455 meshes; e.g. arena2 -> 32 meshes, 25,036v/18,730f, crash -> chassis 6 meshes, coco -> rig) |
+| Parse but 0 vertexs | 141 (UI buttons with `prim_ref=INVALID`, levelinfo, anim-cam, fonts) |
+| Geometry walk error | **0** (paged data is reconstructed) |
+| Not IGB (29) | the non-IGB files listed above |
 
-Nota: antes de la recomposición de páginas eran **157** OBJ (50,523v / 40,307f) con ~156
-"walk errors". La recuperación de páginas añade **156** archivos nuevos (todos los slots).
+Note: before page reconstruction there were **157** OBJs (50,523v / 40,307f) with ~156 walk errors. Page reconstruction adds **156** new files (all slots).
 
-## La static-data paginada SÍ es recuperable (recomposición de páginas)
+## Paged Static Data Is Recoverable
 
-La data "paginada" de los slots **no está perdida**: vive en los frames STBL que siguen al
-slot dentro de ASSETS.GOB. El GOB es un binario de **slots fijos de 64KB** (2313 de sus 4327
-frames miden exactamente 65536 B). Cada slot-IGB va seguido de una racha de páginas de datos:
+The "paged" data of slots is **not lost**: it lives in the STBL frames that follow the slot inside `ASSETS.GOB`. The GOB is a **fixed 64 KB slot** binary (2,313 of its 4,327 frames are exactly 65,536 bytes). Each IGB slot is followed by a run of data pages:
 
 ```
-[slot IGB arena2.igb @ 0x3586800]  -> scene graph + primeros ~10KB de data
-[página 1 @ 0x358a800] 65536 B      -> continuación del stream de data
-[página 2 @ 0x3591800] 65536 B      -> ...
-[ ... hasta cubrir sections[3].size = 1,105,148 B ... ]
-[slot IGB arena3.igb]               -> siguiente asset
+[IGB slot arena2.igb @ 0x3586800]  -> scene graph + first ~10KB of data
+[page 1 @ 0x358a800] 65536 B       -> data stream continuation
+[page 2 @ 0x3591800] 65536 B       -> ...
+[ ... until sections[3].size = 1,105,148 B is covered ... ]
+[IGB slot arena3.igb]              -> next asset
 ```
 
-El slot guarda en su cola el **prefijo** del área de data virtual; las páginas siguientes
-continúan el **mismo byte stream**. `IGB.reconstruct_data_blocks(next_payloads)` concatena
-la cola del slot + las páginas hasta alcanzar `sections[3]['size']` y re-corta los bloques
-según los DATA refs (400/400 para arena2, 1105148 B exactos).
+The slot stores the **prefix** of the virtual data area in its tail; the following pages continue the **same byte stream**. `IGB.reconstruct_data_blocks(next_payloads)` concatenates slot tail + pages until `sections[3]['size']` is reached and re-slices blocks according to DATA refs (400/400 for arena2, 1,105,148 bytes exact).
 
-Implementación:
-- `tools/igb_lib.py`: `data_is_complete()` y `reconstruct_data_blocks()`.
-- `tools/extract_gfc.py`: `GobFrameIndex` (índice lazy de frames STBL, payloads descomprimidos).
-- `tools/extract_geometry.py` y `tools/export_all.py`: `--gob ASSETS.GOB --manifest ...`
-  activan el stitching por archivo. `export_all.py` por defecto recorre `gfc_extracted`.
+Implementation:
+- `tools/igb_lib.py`: `data_is_complete()` and `reconstruct_data_blocks()`.
+- `tools/extract_gfc.py`: `GobFrameIndex` (lazy STBL frame index, decompressed payloads).
+- `tools/extract_geometry.py` and `tools/export_all.py`: `--gob ASSETS.GOB --manifest ...`
 
-## Variantes menores que no son mallas
-
-| Variante | Cantidad | Contenido |
-|----------|----------|-----------|
-| texto `;;;` / `0A0D2930` / `0D293028` (LevelInfo) | ~20 | data, sin mallas |
-| texto `0x64726177`="draw" | 2 | data extanim |
-| `0x614D7265`="arma" | 2 | data hud/maps |
-| PNG mislabeled `.igb` | 2 | texturas HUD (naming quirk) |
-| `0x0B000073` / `0x0000000E` / `0xFFFFFFFF` fill | 3 | data |
+GFC note: the ~2,494 type-B records (not named in the pool) appear to describe precisely these continuation data pages; they are not needed for stitching because the page run length is already fixed by `sections[3]['size']`.

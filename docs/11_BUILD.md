@@ -1,4 +1,4 @@
-# 11 — Build environment, toolchains and byte-exact matching
+# 11 - Build environment, toolchains and byte-exact matching
 
 Two related goals, often confused:
 
@@ -20,7 +20,7 @@ Two related goals, often confused:
 
 | tier | compiler | what it proves |
 |---|---|---|
-| HOST | `gcc` / `clang` / `cc` (also `zig cc` without `-target`) | C syntax/layout only — no comparable bytes |
+| HOST | `gcc` / `clang` / `cc` (also `zig cc` without `-target`) | C syntax/layout only - no comparable bytes |
 | MIPS | `mips64r5900el-ps2-elf-gcc` / `ee-gcc` (ps2dev), `mips*-linux-gnu-gcc`, or `zig cc -target mips-linux-gnu` | size/ABI sanity; not the 2003 codegen |
 | SN-EE | SN Systems ProDG `ee-gcc 2.95.3-EE` (Win32 PE, native here) | era-correct LE MIPS codegen; closest available approximation |
 | EE / GCC2096 | `ee-gcc 2.96` ("GCC2096", SCE2700 SDK) | the only tier that can reach EXACT |
@@ -33,7 +33,7 @@ The retail binary self-identifies its build tools in strings:
 - **SN ProDG 2.95.3** (`ee-gcc2.95.3-136.tar.gz`, sha256
   `3b6ae6897229ad005aaf1b0afaa1f3cb46e74b4c21a42e01130c07c0c598067f`,
   verified) is installed at `F:\Descargas\ee-gcc2.95.3-136\`. Auto-detected by
-  `recompile_match.py` (env `CNK_SN_GCC` → `tools/toolchains/...` → that path →
+  `recompile_match.py` (env `CNK_SN_GCC` -> `tools/toolchains/...` -> that path ->
   temp). It compiles with `-B<sn-lib> -I tools/sn_include -G0 -O<n>`; GCC 2.95
   has no `-ffunction-sections`, so functions are sliced from the object symtab
   and candidate bins are zero-padded to baseline size. `tools/sn_include/stdint.h`
@@ -44,13 +44,13 @@ The retail binary self-identifies its build tools in strings:
   `libmpfr-6`, `libwinpthread-1`, `libzstd`, `libgcc_s_dw2-1`, `libstdc++-6`).
   Add `...\ps2dev\ee\bin` to `PATH`; default driver flags are `-march=r5900
   -mhard-float -msingle-float -mno-llsc -mno-shared -mplt`.
-- **GCC2096 cc1** — canonical archive
+- **GCC2096 cc1** - canonical archive
   `https://github.com/decompme/compilers/releases/download/compilers/ee-gcc2.96.tar.xz`,
   sha256 `0590d2ca9da8f5903889d66761220d14b47a8d14ba987ca53db84a1650a1fd0a`
   (verified). Contents are **Linux i386 ELF** (`cc1`, `cc1plus`, `cpp0`,
   `ee-as`, `ee-cpp`), so they need `libc6:i386` on Linux. The CI `match` job
   (`.github/workflows/build.yml`) installs that runtime on `ubuntu-latest`,
-  verifies the sha256, extracts the archive and runs the `-O2/-O1/-O0` sweep —
+  verifies the sha256, extracts the archive and runs the `-O2/-O1/-O0` sweep -
   no local WSL2 install or retail ELF required. Local WSL2 + `libc6:i386` is
   still the way to reproduce it by hand. The Win32 ProDG fallback is 2.95.3,
   not 2.96.
@@ -77,7 +77,7 @@ python tools/decomp_progress.py --candidate build/match/candidate-best `
 ```
 
 `tools/build_check.py` prints the resolved compiler and emits a readable FATAL
-message when no toolchain is present — the "fail loud" gap this step is meant to
+message when no toolchain is present - the "fail loud" gap this step is meant to
 expose. `make match` auto-resolves the best tier; its output labels each file
 `COMPILED`, `EXACT`, `SIZE-ONLY`, `DIFF` or `MISSING`. Multi-function recovery
 files map `f1/f2 -> addresses` via `raw address:` / `fN @ 0x...` header comments,
@@ -86,7 +86,7 @@ in definition order.
 ## Status at `4f0f64a`
 
 - **Header check:** green on host `gcc`.
-- **Recovered C:** 6 files → 7 candidate bins (`FUN_0053fd80.c` has two functions).
+- **Recovered C:** 6 files -> 7 candidate bins (`FUN_0053fd80.c` has two functions).
 - **SN-EE -O2:** 6/6 compile, 4 SIZE-ONLY, 2 DIFF, 0 EXACT. The gap is
   instruction selection (e.g. `FUN_00114cf0` wants `lui $v1` + store in the
   `jr` delay slot); see `docs/09_ROADMAP.md`.
@@ -100,7 +100,7 @@ in definition order.
 ## What "green" buys
 
 - `types.h`, `signatures.h`, `logic_signatures.h`, `substruct_seeds.h` and
-  `recovered_structs.h` are mutually consistent C — nothing hand-authorable
+  `recovered_structs.h` are mutually consistent C - nothing hand-authorable
   silently diverges.
 - Struct layouts are pinned via `_Static_assert` to the offsets the binary
   reads, so any later field edit that shifts an offset fails CI instead of

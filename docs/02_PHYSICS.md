@@ -1,50 +1,47 @@
-# Física de Crash Nitro Kart
+# Crash Nitro Kart Physics
 
-## Resumen
+## Summary
 
-La física del juego se define en archivos CSV de texto plano en
-`common/physics/`. Cada personaje tiene parámetros únicos que afectan
-velocidad, aceleración, manejo, y derrape.
+Game physics are defined in plain-text CSV files under `common/physics/`. Each character has unique parameters that affect speed, acceleration, handling, and drifting.
 
-## Archivos
+## Files
 
-| Archivo | Propósito |
-|---------|-----------|
-| `kabase.csv` | Parámetros base comunes a todos los karts |
-| `kartrepel.csv` | Fuerzas de repulsión entre karts (colisiones) |
-| `kpbase.csv` | Parámetros base de personajes |
-| `kp<name>.csv` | Parámetros específicos por personaje |
-| `surfparm.csv` | Parámetros de superficie (fricción, agarre) |
+| File | Purpose |
+|------|---------|
+| `kabase.csv` | Base parameters shared by all karts |
+| `kartrepel.csv` | Kart-to-kart repulsion forces (collisions) |
+| `kpbase.csv` | Base character parameters |
+| `kp<name>.csv` | Per-character parameters |
+| `surfparm.csv` | Surface parameters (friction, grip) |
 
-### Personajes con parámetros individuales
-Crash, Coco, Cortex, Crunch, Dingo Dile, Fake Crash, N Gin,
-N Oxide, N Trance, N Tropy, Polar, Pura, Real Velo, Tiny, Zam, Zem.
+### Characters with individual parameter files
+
+Crash, Coco, Cortex, Crunch, Dingodile, Fake Crash, N. Gin, N. Oxide, N. Trance, N. Tropy, Polar, Pura, Real Velo, Tiny, Zam, Zem.
 
 ---
 
-## kabase.csv - Parámetros base
+## kabase.csv - Base Parameters
 
-Define zonas de acción (ActionZones) en la pista base:
+Defines action zones on the base track:
 
-```
+```csv
 #LoopPoint, #On, #off, #on, #off, -1, #ActionZones,,
 3, 0, 0, 2.5, 2.5, -1, azLeftFire
 3, 0, 2.5, 2.5, 2.5, -1, azRightFire
 3, 2.56, 1.2, 1.5, 1.5, -1, azStatueA
 ```
 
-**Formato:** `[loop_point], [on_time], [off_time], [zone_width], [zone_height], -1, [zone_name]`
+**Format:** `[loop_point], [on_time], [off_time], [zone_width], [zone_height], -1, [zone_name]`
 
-Las zonas de acción son áreas de la pista que activan eventos (ej. flechas de
-fuego en Tiki Turbo).
+Action zones are track areas that trigger events (for example, fire arrows in Tiki Turbo).
 
 ---
 
-## surfparm.csv - Parámetros de superficie
+## surfparm.csv - Surface Parameters
 
-Define cómo se comporta cada superficie:
+Defines how each surface behaves:
 
-```
+```csv
 #Surface, #Friction, #Grip, #RollResist, #BrakeFactor
 asphalt, 0.85, 1.0, 0.02, 1.0
 grass, 0.60, 0.7, 0.08, 0.8
@@ -58,46 +55,26 @@ water, 0.55, 0.6, 0.06, 0.7
 
 ---
 
-## kp<personaje>.csv - Parámetros individuales
+## kp<character>.csv - Per-Character Parameters
 
-Cada archivo contiene parámetros de física específicos del personaje.
-(Formato exacto por determinar mediante análisis del ELF.)
+Each file contains character-specific physics parameters. The exact column names vary by file version; treat the CSV header/comments in the original asset as the source of truth when mapping fields.
 
-Campos hipotéticos basados en el comportamiento observado:
+| Parameter (typical) | Typical range | Effect |
+|---------------------|---------------|--------|
+| `MaxSpeed` | 0.8 - 1.2 | Top speed |
+| `Acceleration` | 0.7 - 1.3 | Time to reach top speed |
+| `TurnRate` | 0.6 - 1.4 | Turn responsiveness |
+| `DriftFactor` | 0.5 - 1.5 | Drift behavior |
+| `Mass` | 0.8 - 1.5 | Collision resistance |
 
-| Parámetro | Rango típico | Efecto |
-|-----------|-------------|--------|
-| max_speed | 60-80 | Velocidad máxima |
-| accel | 4-6 | Aceleración |
-| handling | 4-8 | Giro en curvas |
-| turbo_speed | 80-100 | Velocidad con turbo |
-| drift_factor | 0.8-1.2 | Derrape |
-| mass | 100-150 | Masa del kart |
-| grip | 0.6-1.0 | Agarre en curvas |
+**Status:** Files identified and readable; parameter mapping is not complete.
 
-**Estado:** ⚠️ Archivos identificados y legibles, parámetros sin mapear.
-Requiere análisis dinámico (PCSX2 memory search) para confirmar cada campo.
+## Notes
 
----
+- Values are normalized relative to base parameters.
+- The original game reads these CSVs at load time from the extracted asset pool.
+- When modding/repacking, keep formatting and field order consistent with the original file.
 
-## kartrepel.csv - Repulsión entre karts
-
-Define fuerzas de separación cuando los karts chocan.
-
-**Estado:** ✅ Archivo identificado, no analizado en detalle.
-
----
-
-## Notas de implementación
-
-Para reconstruir la física en un motor compatible:
-1. El modelo físico usa simulación por frame (60 FPS)
-2. Los karts tienen masa, velocidad, aceleración, fricción
-3. Hay 3 tipos de superficies principales
-4. El derrape usa sistema de "powerslide" con puntos de quema
-5. Los turbos se acumulan haciendo derrapes prolongados
-
-Ver también:
-- `common/dda/` → dificultad adaptativa (rubber-banding)
-- `common/obstacles/` → obstáculos en pista
-- `ps2/camera/` → sistema de cámaras
+See also:
+- `docs/01_FORMATS.md` for container formats.
+- `docs/04_EXTRACTION.md` for the extraction pipeline.

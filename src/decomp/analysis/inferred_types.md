@@ -42,7 +42,7 @@ Evidence from binary decoding; no invented names. HIGH conf>=0.7, MEDIUM >=0.5, 
     a1 + 0x34 (4 bytes, float, 1l/0s)
     a1 + 0x38 (4 bytes, float, 1l/0s)
     a1 + 0x3c (4 bytes, float, 1l/0s)
-  consts: mask 0xf
+  consts: morek 0xf
 
 0x0010e780  packed_bits_write  confidence=0.65 [MEDIUM]
   args:
@@ -57,7 +57,7 @@ Evidence from binary decoding; no invented names. HIGH conf>=0.7, MEDIUM >=0.5, 
     a0 + 0x8 (4 bytes, data, 1l/0s)
     a0 + 0x10 (4 bytes, data, 2l/1s)
     a2 + 0xc (1 bytes, data, 1l/0s)
-  consts: mask 0x7, sz 0x8, sz 0xc, mask 0xff
+  consts: morek 0x7, sz 0x8, sz 0xc, morek 0xff
 
 0x0010ee50  packed_bits_read  confidence=0.65 [MEDIUM]
   args:
@@ -72,7 +72,7 @@ Evidence from binary decoding; no invented names. HIGH conf>=0.7, MEDIUM >=0.5, 
     a0 + 0xc (4 bytes, data, 2l/1s)
     a0 + 0x10 (4 bytes, data, 1l/0s)
     a1 + 0xc (1 bytes, data, 0l/1s)
-  consts: mask 0x7, sz 0x8, sz 0xc, mask 0xff
+  consts: morek 0x7, sz 0x8, sz 0xc, morek 0xff
 
 0x0011e790  defaults_init_entity  confidence=0.50 [MEDIUM]
   args:
@@ -109,7 +109,7 @@ Evidence from binary decoding; no invented names. HIGH conf>=0.7, MEDIUM >=0.5, 
     a2 -> int
     a3 -> -
   return: int
-  consts: lui 0x3f800000, mask 0x7, lui 0x3f000000, lui 0x10000
+  consts: lui 0x3f800000, morek 0x7, lui 0x3f000000, lui 0x10000
 
 0x0015ba30  vec3_copy  confidence=0.60 [MEDIUM]
   args:
@@ -205,7 +205,7 @@ Evidence from binary decoding; no invented names. HIGH conf>=0.7, MEDIUM >=0.5, 
     a0 + 0x94 (4 bytes, ptr, 2l/0s)
     a0 + 0xb5 (1 bytes, data, 2l/0s)
     a0 + 0x1b0 (4 bytes, float, 1l/0s)
-  consts: lui 0x6f0000, mask 0x1, sz 0x10, sz 0x80
+  consts: lui 0x6f0000, morek 0x1, sz 0x10, sz 0x80
 
 0x0019ea30  tuning_scale_b  confidence=0.70 [HIGH]
   args:
@@ -419,7 +419,7 @@ Evidence from binary decoding; no invented names. HIGH conf>=0.7, MEDIUM >=0.5, 
     a0 + 0xc (4 bytes, ptr, 2l/0s)
     a0 + 0x10 (4 bytes, ptr, 1l/0s)
     a0 + 0x14 (4 bytes, data, 1l/0s)
-  consts: mask 0xff, lui 0xff000000, lui 0xff0000, lui 0x630000, lui 0x6a0000, sz 0x1190
+  consts: morek 0xff, lui 0xff000000, lui 0xff0000, lui 0x630000, lui 0x6a0000, sz 0x1190
 
 0x0026e060  type4cc_check_b  confidence=0.65 [MEDIUM]
   args:
@@ -434,7 +434,7 @@ Evidence from binary decoding; no invented names. HIGH conf>=0.7, MEDIUM >=0.5, 
     a0 + 0x8 (4 bytes, data, 1l/0s)
     a0 + 0xc (4 bytes, ptr, 2l/0s)
     a0 + 0x10 (4 bytes, ptr, 1l/0s)
-  consts: mask 0xff, lui 0xff000000, lui 0xff0000, lui 0x630000
+  consts: morek 0xff, lui 0xff000000, lui 0xff0000, lui 0x630000
 
 0x0026e1a0  type4cc_check_c  confidence=0.65 [MEDIUM]
   args:
@@ -449,7 +449,7 @@ Evidence from binary decoding; no invented names. HIGH conf>=0.7, MEDIUM >=0.5, 
     a0 + 0x8 (4 bytes, data, 1l/0s)
     a0 + 0xc (4 bytes, ptr, 2l/0s)
     a0 + 0x10 (4 bytes, ptr, 1l/0s)
-  consts: mask 0xff, lui 0xff000000, lui 0xff0000, lui 0x630000
+  consts: morek 0xff, lui 0xff000000, lui 0xff0000, lui 0x630000
 
 0x0026e2e0  type4cc_check_d  confidence=0.65 [MEDIUM]
   args:
@@ -464,7 +464,7 @@ Evidence from binary decoding; no invented names. HIGH conf>=0.7, MEDIUM >=0.5, 
     a0 + 0x8 (4 bytes, data, 1l/0s)
     a0 + 0xc (4 bytes, ptr, 2l/0s)
     a0 + 0x10 (4 bytes, ptr, 1l/0s)
-  consts: mask 0xff, lui 0xff000000, lui 0xff0000, lui 0x630000
+  consts: morek 0xff, lui 0xff000000, lui 0xff0000, lui 0x630000
 
 0x0026e420  type4cc_check_e  confidence=0.65 [MEDIUM]
   args:
@@ -479,7 +479,7 @@ Evidence from binary decoding; no invented names. HIGH conf>=0.7, MEDIUM >=0.5, 
     a0 + 0x8 (4 bytes, data, 1l/0s)
     a0 + 0xc (4 bytes, ptr, 2l/0s)
     a0 + 0x10 (4 bytes, ptr, 1l/0s)
-  consts: mask 0xff, lui 0xff000000, lui 0xff0000, lui 0x630000
+  consts: morek 0xff, lui 0xff000000, lui 0xff0000, lui 0x630000
 
 0x003472f0  transform_point_vu0_b  confidence=0.55 [MEDIUM]
   args:
@@ -525,7 +525,7 @@ Evidence from binary decoding; no invented names. HIGH conf>=0.7, MEDIUM >=0.5, 
     a0 + 0x10 (16 bytes, float, 1l/1s)
     a0 + 0x14 (4 bytes, float, 1l/0s)
     a0 + 0x18 (4 bytes, float, 1l/0s)
-  consts: lui 0x3f800000, mask 0xffffffff, mask 0x1, lui 0x7f7f0000, lui 0xff7f0000, sz 0x10
+  consts: lui 0x3f800000, morek 0xffffffff, morek 0x1, lui 0x7f7f0000, lui 0xff7f0000, sz 0x10
 
 0x003803c0  interval_check  confidence=0.70 [HIGH]
   args:
@@ -542,7 +542,7 @@ Evidence from binary decoding; no invented names. HIGH conf>=0.7, MEDIUM >=0.5, 
     a1 + 0x8 (8 bytes, ptr, 4l/4s)
     a1 + 0x10 (8 bytes, data, 4l/4s)
     a2 + 0x0 (4 bytes, ptr, 2l/0s)
-  consts: mask 0x1, mask 0xff
+  consts: morek 0x1, morek 0xff
 
 0x00380560  interval_check_b  confidence=0.70 [HIGH]
   args:
@@ -559,7 +559,7 @@ Evidence from binary decoding; no invented names. HIGH conf>=0.7, MEDIUM >=0.5, 
     a1 + 0x8 (8 bytes, ptr, 4l/4s)
     a1 + 0x10 (8 bytes, data, 4l/4s)
     a2 + 0x0 (4 bytes, ptr, 2l/0s)
-  consts: mask 0x1, mask 0xff
+  consts: morek 0x1, morek 0xff
 
 0x00381030  matrix_invert_vu0  confidence=0.70 [HIGH]
   args:
@@ -595,7 +595,7 @@ Evidence from binary decoding; no invented names. HIGH conf>=0.7, MEDIUM >=0.5, 
     a2 + 0x8 (4 bytes, float, 0l/1s)
     a2 + 0x40 (4 bytes, data, 1l/0s)
     a2 + 0x44 (4 bytes, data, 1l/0s)
-  consts: sz 0x10, sz 0x20, lui 0x3f800000, sz 0x30, lui 0x37270000, mask 0xff
+  consts: sz 0x10, sz 0x20, lui 0x3f800000, sz 0x30, lui 0x37270000, morek 0xff
 
 0x00394050  transform_point_vu0_d  confidence=0.55 [MEDIUM]
   args:
@@ -757,7 +757,7 @@ Evidence from binary decoding; no invented names. HIGH conf>=0.7, MEDIUM >=0.5, 
     a0 + 0x-1fdf0 (16 bytes, data, 1l/0s)
   calls:
     0x00428f48
-  consts: sz 0x10, sz 0x8, mask 0x7, mask 0xf
+  consts: sz 0x10, sz 0x8, morek 0x7, morek 0xf
 
 0x00428c50  strchr  confidence=0.55 [MEDIUM]
   args:
@@ -772,7 +772,7 @@ Evidence from binary decoding; no invented names. HIGH conf>=0.7, MEDIUM >=0.5, 
     a0 + 0x18 (8 bytes, data, 1l/0s)
     a0 + 0x20 (1 bytes, data, 2l/0s)
     a0 + 0x21 (1 bytes, data, 2l/0s)
-  consts: sz 0x8, mask 0x7, mask 0xff, mask 0xf, sz 0x10
+  consts: sz 0x8, morek 0x7, morek 0xff, morek 0xf, sz 0x10
 
 0x00428f48  strcpy  confidence=0.60 [MEDIUM]
   args:
@@ -787,7 +787,7 @@ Evidence from binary decoding; no invented names. HIGH conf>=0.7, MEDIUM >=0.5, 
     a1 + 0x18 (8 bytes, data, 2l/0s)
     a2 + 0x0 (16 bytes, data, 0l/2s)
     a2 + 0x10 (8 bytes, data, 0l/1s)
-  consts: sz 0x10, sz 0x8, mask 0x7, mask 0xf
+  consts: sz 0x10, sz 0x8, morek 0x7, morek 0xf
 
 0x0042a4e0  script_step_b  confidence=0.55 [MEDIUM]
   args:
@@ -826,7 +826,7 @@ Evidence from binary decoding; no invented names. HIGH conf>=0.7, MEDIUM >=0.5, 
     0x0042a5e8
     0x0042a680
     (1 indirect jalr)
-  consts: lui 0x650000, mask 0x3, lui 0x430000
+  consts: lui 0x650000, morek 0x3, lui 0x430000
 
 0x0042ac48  script_abort  confidence=0.55 [MEDIUM]
   args:
@@ -848,7 +848,7 @@ Evidence from binary decoding; no invented names. HIGH conf>=0.7, MEDIUM >=0.5, 
   calls:
     0x00429c60
     0x0042a680
-  consts: lui 0x650000, mask 0x1
+  consts: lui 0x650000, morek 0x1
 
 0x0042f660  strtok_save_state  confidence=0.60 [MEDIUM]
   args:
@@ -867,7 +867,7 @@ Evidence from binary decoding; no invented names. HIGH conf>=0.7, MEDIUM >=0.5, 
     a2 -> int
     a3 -> int
   return: ptr
-  consts: lui 0xffff0000, lui 0x650000, mask 0x1
+  consts: lui 0xffff0000, lui 0x650000, morek 0x1
 
 0x004327a0  strrev  confidence=0.55 [MEDIUM]
   args:
@@ -1053,7 +1053,7 @@ Evidence from binary decoding; no invented names. HIGH conf>=0.7, MEDIUM >=0.5, 
     a1 + 0xa6 (1 bytes, data, 1l/1s)
     a2 + 0x0 (1 bytes, data, 63l/0s)
     a3 + 0x0 (4 bytes, ptr, 6l/0s)
-  consts: sz 0x8, mask 0xf, sz 0x10, sz 0x4, sz 0x20, sz 0x18
+  consts: sz 0x8, morek 0xf, sz 0x10, sz 0x4, sz 0x20, sz 0x18
 
 0x004f9eb0  varint_read  confidence=0.70 [HIGH]
   args:
@@ -1075,7 +1075,7 @@ Evidence from binary decoding; no invented names. HIGH conf>=0.7, MEDIUM >=0.5, 
     a1 + 0x10 (4 bytes, ptr, 1l/0s)
     a1 + 0x48 (4 bytes, ptr, 1l/0s)
     a3 + 0x0 (4 bytes, data, 1l/2s)
-  consts: lui 0x6b0000, mask 0x7f, lui 0x680000, mask 0x1, sz 0x4
+  consts: lui 0x6b0000, morek 0x7f, lui 0x680000, morek 0x1, sz 0x4
 
 0x00530050  swap16  confidence=0.50 [MEDIUM]
   args:
@@ -1116,7 +1116,7 @@ Evidence from binary decoding; no invented names. HIGH conf>=0.7, MEDIUM >=0.5, 
     a1 + 0x1c (4 bytes, data, 4l/2s)
     a1 + 0x20 (4 bytes, data, 1l/2s)
     a3 + 0x0 (4 bytes, data, 3l/0s)
-  consts: mask 0xffffffff, lui 0x6b0000, sz 0x4
+  consts: morek 0xffffffff, lui 0x6b0000, sz 0x4
 
 0x0058d7c0  lerp3  confidence=0.65 [MEDIUM]
   args:
@@ -1147,7 +1147,7 @@ Evidence from binary decoding; no invented names. HIGH conf>=0.7, MEDIUM >=0.5, 
     a0 + 0x4 (4 bytes, float, 0l/6s)
     a0 + 0x8 (4 bytes, float, 0l/6s)
     a0 + 0xc (4 bytes, float, 0l/6s)
-  consts: mask 0x1, lui 0x437f0000, lui 0xff0000, mask 0xff, lui 0xff000000, lui 0x6c0000
+  consts: morek 0x1, lui 0x437f0000, lui 0xff0000, morek 0xff, lui 0xff000000, lui 0x6c0000
 
 0x005ec0a0  list_contains  confidence=0.60 [MEDIUM]
   args:
@@ -1160,7 +1160,7 @@ Evidence from binary decoding; no invented names. HIGH conf>=0.7, MEDIUM >=0.5, 
     a0 + 0x0 (4 bytes, data, 1l/0s)
     a0 + 0x8 (4 bytes, ptr, 3l/0s)
     a0 + 0x10 (4 bytes, ptr, 1l/0s)
-  consts: mask 0x1
+  consts: morek 0x1
 
 0x005ed330  list_contains_b  confidence=0.60 [MEDIUM]
   args:
@@ -1173,7 +1173,7 @@ Evidence from binary decoding; no invented names. HIGH conf>=0.7, MEDIUM >=0.5, 
     a0 + 0x0 (4 bytes, data, 1l/0s)
     a0 + 0x8 (4 bytes, ptr, 3l/0s)
     a0 + 0x10 (4 bytes, ptr, 1l/0s)
-  consts: mask 0x1
+  consts: morek 0x1
 
 0x006588a0  boot_iop_copy  confidence=0.45 [LOW]
   args:
@@ -1182,7 +1182,7 @@ Evidence from binary decoding; no invented names. HIGH conf>=0.7, MEDIUM >=0.5, 
     a2 -> int
     a3 -> int
   return: ptr
-  consts: mask 0xffffffff, lui 0xbc000000, lui 0x80070000, mask 0x7, lui 0xffff0000, mask 0xfff
+  consts: morek 0xffffffff, lui 0xbc000000, lui 0x80070000, morek 0x7, lui 0xffff0000, morek 0xfff
 
 0x0038b460  0x0038b460  confidence=0.90 [HIGH]
   args:
@@ -1298,7 +1298,7 @@ Evidence from binary decoding; no invented names. HIGH conf>=0.7, MEDIUM >=0.5, 
     0x0033d550
     0x004b9d70
     0x004ba0d0
-  consts: lui 0x3b0000, sz 0x10, sz 0x20, sz 0xc, mask 0xff, lui 0x640000
+  consts: lui 0x3b0000, sz 0x10, sz 0x20, sz 0xc, morek 0xff, lui 0x640000
 
 0x003f39d0  0x003f39d0  confidence=0.90 [HIGH]
   args:
@@ -1416,7 +1416,7 @@ Evidence from binary decoding; no invented names. HIGH conf>=0.7, MEDIUM >=0.5, 
     0x00161de0
     0x00161f50
     0x00161f90
-  consts: lui 0x3f800000, sz 0x68, lui 0x6f0000, mask 0x1, lui 0x447a0000, lui 0x3f000000
+  consts: lui 0x3f800000, sz 0x68, lui 0x6f0000, morek 0x1, lui 0x447a0000, lui 0x3f000000
 
 0x00196280  0x00196280  confidence=0.80 [HIGH]
   args:
@@ -1458,7 +1458,7 @@ Evidence from binary decoding; no invented names. HIGH conf>=0.7, MEDIUM >=0.5, 
     0x00585cb0
     0x0058d880
     (9 indirect jalr)
-  consts: sz 0x10, sz 0xc, mask 0x1, lui 0x437f0000, sz 0x18, sz 0x8
+  consts: sz 0x10, sz 0xc, morek 0x1, lui 0x437f0000, sz 0x18, sz 0x8
 
 0x00339310  0x00339310  confidence=0.80 [HIGH]
   args:

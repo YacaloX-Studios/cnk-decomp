@@ -1,4 +1,4 @@
-# 08 — Function Subsystems (SLUS_206.49)
+# 08 - Function Subsystems (SLUS_206.49)
 
 Inventory of the **440 real functions** recovered from the `SLUS_206.49.c` raw
 decompilation, grouped into subsystems. Companion to `docs/07_EXECUTABLES.md`.
@@ -56,7 +56,7 @@ remaining ~358 are `core/struct`-style copy leaves pending hand labelling.
 
 ### Core runtime
 - `memcpy64` (`0x001071e0`, `core/mem`): 64-byte aligned copy (16 dwords).
-- `heap_alloc_block` (`0x00534b60`, `core/mem`): fixed-pool sub-allocator —
+- `heap_alloc_block` (`0x00534b60`, `core/mem`): fixed-pool sub-allocator -
   rounds sizes to alignment, carves from heap header (min size `+8`, used
   `+0x1c`, freelist `+0x20`); fail sentinel `DAT_006b6498`.
 - `heap_stats` (`0x004311f0`, `core/mem`): walks 128 allocation lists, sums used
@@ -85,7 +85,7 @@ remaining ~358 are `core/struct`-style copy leaves pending hand labelling.
   `0x0042a680`, `0x0042ac48` (`game/script`).
 - Tuning tables (kart physics readouts): `0x0019e150`..`0x0019f7f0`,
   `0x00195820`, `0x001a1800` (`game/tuning`).
-- Entity defaults: `0x0011e790` (`game/entity`) — 1.0f scales, 100/101 fov.
+- Entity defaults: `0x0011e790` (`game/entity`) - 1.0f scales, 100/101 fov.
 
 ### Boot
 - `boot_iop_copy` (`0x006588a0`, `sys/boot`): copies 0x26 bytes from IOP RAM
@@ -96,14 +96,14 @@ remaining ~358 are `core/struct`-style copy leaves pending hand labelling.
 The remaining real functions are pure copy/accessor leaves. Naming heuristics by
 signature shape:
 
-1. **struct-copy** `void f(dst, src)` with no control flow and no arithmetic —
+1. **struct-copy** `void f(dst, src)` with no control flow and no arithmetic -
    `struct_copy_<N>` (N = byte width).
-2. **accessor** `T f(struct*, ...)` returning one field — `get_<field>` /
+2. **accessor** `T f(struct*, ...)` returning one field - `get_<field>` /
    `set_<field>`.
-3. **pair-wise** `void f(a, b)` writing 2–8 words — `copy_<N>_<M>`.
-4. **small-table** — single `for` over a fixed range — `table_*`.
+3. **pair-wise** `void f(a, b)` writing 2-8 words - `copy_<N>_<M>`.
+4. **small-table** - single `for` over a fixed range - `table_*`.
 
-Use `inventory.csv`'s `body_bytes` to size the copy; leaves ≤ ~64 bytes with no
+Use `inventory.csv`'s `body_bytes` to size the copy; leaves <= ~64 bytes with no
 `if (`, no `float`, no `DAT_` are auto-tagged `core/struct` by
 `tools/decomp_split.py`.
 

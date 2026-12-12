@@ -1,324 +1,136 @@
-# Pipeline de Extracción de Assets — Crash Nitro Kart (PS2)
+# Asset Extraction Pipeline - Crash Nitro Kart (PS2)
 
-Documenta la implementación funcional de extracción de mallas, texturas y
-animaciones a partir de los archivos IGB v5 del juego. Complementa a
-`01_FORMATS.md` (formato binario) y describe las herramientas reales en `tools/`.
+This document describes the working extraction implementation for meshes, textures, and animations from the game's IGB v5 files. It complements `01_FORMATS.md` (binary format) and describes the actual tools in `tools/`.
 
 ```
 ALL_ASSETS/ps2/gfx/*.igb
-        │
-        │  tools/igb_lib.py (parser + decoders)
-        ▼
-   tools/export_all.py ──► exported/<categoría>/<nombre>/
-                              ├── <nombre>_geoN.obj   (malla por geometría)
-                              ├── <nombre>.mtl        (materiales → PNG)
-                              ├── <nombre>.animations.json (keyframes)
-                              └── textures/*.png
+        |
+        |  tools/igb_lib.py (parser + decoders)
+        v
+   tools/export_all.py ---> exported/<category>/<name>/
+                              +-- <name>_geoN.obj      (one mesh per geometry)
+                              +-- <name>.mtl           (materials -> PNG)
+                              +-- <name>.animations.json (keyframes)
+                              `-- textures/*.png
 ```
 
 ---
 
-## 1. Herramientas
+## 1. Tools
 
-| Archivo | Función |
-|---------|---------|
-| `tools/igb_lib.py` | Librería principal: parser IGB v5, `IGB` class, extracción de mallas/texturas/animaciones/strings, export OBJ/MTL, decodificador de texturas |
-| `tools/export_all.py` | Exportador por lotes de todo `ALL_ASSETS/ps2/gfx` → `exported/` |
-| `tools/extract_geometry.py` | Utilidad independiente de extracción de geometría (usa `debug_geom.load_igb`) |
-| `tools/convert_music.py` | Convierte `MUSIC/` y `VOICE/` (VAGp) a WAV → `converted/audio/` |
-| `tools/convert_videos.py` | Convierte `VIDEO/` (SFD/MPEG-PS) a MP4 vía ffmpeg → `converted/video/` |
-| `tests/test_basic.py` | Pruebas básicas del parser y decodificador VAGp |
+| File | Purpose |
+|------|---------|
+| `tools/igb_lib.py` | Main library: IGB v5 parser, `IGB` class, mesh/texture/animation/string extraction, OBJ/MTL export, texture decoder |
+| `tools/export_all.py` | Batch exporter for `gfc_extracted` / asset trees -> `exported/` |
+| `tools/extract_geometry.py` | Standalone geometry extraction utility (uses `igb_lib.IGB`) |
+| `tools/extract_gfc.py` | GFC/GOB extractor and STBL frame index |
+| `tools/convert_music.py` | Converts `MUSIC/` and `VOICE/` (VAGp) to WAV -> `converted/audio/` |
+| `tools/convert_videos.py` | Converts `VIDEO/` (SFD/MPEG-PS) to MP4 via ffmpeg -> `converted/video/` |
 
 ---
 
-## 2. Parser IGB v5
+## 2. IGB v5 Parser
 
-La clase `IGB(data)` parsea el archivo completo siguiendo el layout
-documentado en `01_FORMATS.md` (header 48 bytes, meta-fields, structs,
-refs, objetos y bloques de datos estáticos).
+The `IGB(data)` class parses the full file following the layout documented in `01_FORMATS.md` (48-byte header, meta-fields, structs, refs, objects, and static data blocks).
 
-Puntos clave de la implementación:
+Key implementation details:
 
-- **Campos por tipo, no por slot.** El slot de cada campo cambia entre
-  archivos, así que `decode_fields()` y `get_field(obj, slot)` resuelven
-  contra la definición del struct (`igb.structs[id].fields`), no contra
-  posiciones fijas. Los tipos se reconocen por el nombre del meta-field
-  (`igVec3fMetaField`, `igMemoryRefMetaField`, etc.).
-- **Refs.** Los campos de tipo ref almacenan un índice a la tabla `refs`.
-  `ref_to_obj()` / `ref_to_data()` / `data_block_for()` mapean a objetos
-  o a bloques de datos estáticos.
-- **Strings.** `igStringMetaField` codifica `[len:u32][bytes]` alineado a 4;
-  `igStringObj` guarda su contenido en un bloque de datos referenciado.
+- **Fields by type, not by slot.** A field's slot can change between files, so `decode_fields()` and `get_field(obj, slot)` resolve against the struct definition (`igb.structs[id].fields`), not fixed positions. Types are recognized by meta-field name (`igVec3fMetaField`, `igMemoryRefMetaField`, etc.).
+- **Refs.** Ref-typed fields store an index into the `refs` table. `ref_to_obj()` / `ref_to_data()` / `data_block_for()` map refs to objects or static data blocks.
+- **Strings.** `igStringMetaField` encodes `[len:u32][bytes]` aligned to 4 bytes; `igStringObj` stores its content in a referenced data block.
 
-### Uso rápido
+### Quick usage
 
 ```python
 import sys; sys.path.insert(0, 'tools')
 from igb_lib import IGB
 
-igb = IGB(open('ALL_ASSETS/ps2/gfx/chars/ncortex.igb','rb').read())
+igb = IGB(open('gfc_extracted/ps2/gfx/chars/ncortex.igb','rb').read())
 for mesh in igb.extract_meshes():            # List[Mesh]
     print(mesh.name, len(mesh.verts), len(mesh.faces))
 for mat in igb.extract_textures():           # List[Material]
     print(mat.texture_name, mat.width, 'x', mat.height, hex(mat.fmt))
 for anim in igb.extract_animations():        # List[Animation]
-    print(anim.name, round(anim.duration,3), len(anim.channels), 'channels')
-print(igb.extract_strings())                 # List[str] (nombres de anims, etc.)
+    print(anim.name, round(anim.duration, 3), len(anim.channels), 'channels')
+print(igb.extract_strings())                 # List[str] (animation names, etc.)
 ```
 
 ---
 
-## 3. Extracción de mallas
+## 3. Mesh Extraction
 
-Flujo en `IGB.extract_meshes()` → `_mesh_from_geo()`:
+Flow in `IGB.extract_meshes()` -> `_mesh_from_geo()`:
 
-1. **Buscar geometrías.** `find_geometry_attrs()` recorre el scene graph
-   desde `top_object`. Los objetos `*List` con slot4 = MemoryRef a un bloque
-   de datos contienen sub-refs que se siguen recursivamente (profundidad
-   máx. 30). Fallback: escanear todos los objetos buscando structs
-   `igGeometryAttr1_5`.
-2. **Por geometría** (`igGeometryAttr1_5`):
+1. **Find geometries.** `find_geometry_attrs()` walks the scene graph from `top_object`. `*List` objects whose slot4 is a MemoryRef to a data block contain sub-refs that are followed recursively (max depth 30). Fallback: scan all objects for `igGeometryAttr1_5` structs.
+2. **Per geometry** (`igGeometryAttr1_5`):
+   - slot0 = `igVertexData` ref
+   - slot1 = `igIndexArray` ref
+   - slot2 = `igAppearance` ref
+3. **Vertices.** `igVertexData` provides position/UV block refs, counts, strides, and a scale flag. Position is decoded as `float32x3` or `int16x3` (scaled by `1/2048` when flagged). UVs are decoded as `float32x2` or `int16x2` with a per-format scale.
+4. **Indices.** `igIndexArray` stores a data block ref and triangle count. Primitive type comes from slot1/slot2 as observed in the CNK files:
+   - `4` = explicit triangle list (`count * 3` indexs)
+   - `5` = triangle strip (count is the number of resulting triangles)
+   Triangle strips are de-stripified with alternating winding; degenerate triangles are discarded.
+5. **Materials.** `igAppearance` -> `igMaterial` -> `igImage` resolves the diffuse texture name.
 
-   | Slot | Campo | Descripción |
-   |------|-------|-------------|
-   | 4    | VertexArray ref | objeto `igVertexArray1_1` / `igVertexArray` |
-   | 6    | Prim type | enum: 3=triángulos, 4=tri-strip, 5=tri-fan |
-   | 13   | PrimitiveList ref | longitudes de strips |
+### Known issue (chars)
 
-3. **Vertex array** (`igVertexArray`): slot2 = MemoryRef a la lista de
-   sub-refs de buffers, slot3 = número de vértices. Cada sub-ref apunta a
-   un bloque de datos. Los buffers se clasifican por **bytes por vértice**:
-
-   | Bytes/vértice | Buffer |
-   |---------------|--------|
-   | 12            | posiciones (float32 ×3) o normales |
-   | 4             | colores RGBA (u8 ×4) |
-   | 8             | UVs (float32 ×2) |
-
-4. **Primitivas.** La `igPrimitiveList` (slot13) expone en su slot2 un
-   MemoryRef con las longitudes de strip (uint32[]). Según `prim_type` se
-   generan triángulos, strips (con corrección de orden por paridad) o fans.
-5. **Fallback secuencial.** Si `prim_ref == INVALID_REF` (no hay lista de
-   índices, p.ej. `items/c.igb`), se genera un solo strip de `vcount`
-   vértices: triángulos consecutivos sobre todos los vértices.
-
-### Resultado validado (árbol completo)
-
-- **507 mallas** en 153 archivos con geometría
-- **57,250 vértices** / **42,246 triángulos**
-- **0 índices fuera de rango** en todo el árbol
-- Verificación por caja: los bounds de la malla del cetro coinciden
-  exactamente con su `igAABox`
+Most character meshes (`chars/*.igb`) use a 64 KB slot layout whose static data is paged across following GOB frames. Geometry export works when the pages are stitched (`--gob` + `--manifest`). A small subset of files are not real IGB meshes (see `docs/06_IGB_VARIANTS.md`).
 
 ---
 
-## 4. Extracción de texturas
+## 4. Texture Extraction
 
-`IGB.extract_textures()` recorre los objetos `igImage` y decodifica a RGBA
-lineal. Como el layout de slots varía entre archivos, los campos se
-emparejan **por tipo de meta-field**:
+Flow in `IGB.extract_textures()` / `extract_texture_from_image()`:
 
-| Valor extraído | Cómo se localiza |
-|----------------|------------------|
-| width, height | 1er/2º `igUnsignedIntMetaField` |
-| format | 1er `igEnumMetaField` |
-| pixel data | 1er MemoryRef/RawRef |
-| CLUT | 1er ObjectRef → objeto `*Clut` |
-| source path | 1er `igStringMetaField` (→ nombre del PNG) |
+1. Find `igImage` objects (`struct name == 'igImage'`).
+2. Read dimensions, format, mip levels, names, and the pixel data block ref.
+3. Decode the pixel block according to format.
 
-El CLUT (`igClut`) se lee igual: enum = formato, uint = nº de colores,
-MemoryRef = datos (formato 7 = RGBA32 lineal, 4 bytes/color).
+### Supported formats
 
-### Formatos soportados (`decode_image_linear`)
+| Format | ID | Notes |
+|--------|----|-------|
+| RGBA32 | `0x00/0x03/0x05/0x18/0x21` | 8-bit per channel |
+| RGB24 | `0x01` | Expanded to RGBA |
+| RGBA16 | `0x02/0x10` | 5-5-5-1 |
+| BGR_565 | `0x0E` | 5-6-5 |
+| RGB_555 | `0x0F` | 1-5-5-5 |
+| I8 | `0x07/0x1A` | 8-bit indexed |
+| I4 | `0x08/0x1B` | 4-bit indexed |
+| DXT1 | `0x33/0x34` | BC1 |
 
-Los datos de píxel en IGB son **lineales, no GS-swizzled** (a diferencia
-de las texturas crudas del GS).
-
-| fmt | Formato | Bytes/píxel | Notas |
-|-----|---------|-------------|-------|
-| `5`     | RGB888 | 3 | se expande a RGBA (α=255) |
-| `7`     | RGBA8888 | 4 | copia directa |
-| `0x10000` | PSMT8 indexado | 1 | requiere CLUT RGBA32 |
-| `0x10001` | PSMT4 indexado | 0.5 | **low nibble primero**, requiere CLUT |
-
-`decode_gs_texture()` (variante swizzled) queda como referencia para
-texturas crudas de GS; la pipeline de IGB usa la variante lineal.
-
-### Resultado validado
-
-- **306 PNG** generados (formato 7 = RGBA8888 + CLUTs)
-- Todos abren correctamente con PIL (0 corruptos)
-- Verificados contra contenido conocido: icono de cristal del cetro,
-  mina congeladora del cohete, gradiente suave (confirma el orden de
-  nibbles del PSMT4)
+Palettes (when present) are read from the referenced palette object/block and applied to indexed formats.
 
 ---
 
-## 5. Extracción de animaciones
+## 5. Animation Extraction
 
-`IGB.extract_animations()` procesa los objetos `igTransformSequence1_5`.
-Cada secuencia es un **canal** (hueso × animación):
+`IGB.extract_animations()` walks animation databases/animations and exports sampled channels as JSON:
 
-| Slot | Contenido | Tipo de lista |
-|------|-----------|---------------|
-| 2  | Translation keyframes | `igVec3fList` |
-| 3  | Rotation keyframes | `igQuaternionfList` (x,y,z,w) |
-| 4  | Scale keyframes | `igVec3fList` |
-| 11 | Timestamps | `igLongList` |
-| 18 | Duración total | `igLongMetaField` (u64) |
+- animation name
+- duration / frame rate metadata (when present)
+- per-channel keyframes (translation/rotation/scale)
 
-**Unidades:** los tiempos y duraciones son **tics de nanosegundos**;
-`duration / 1e9` da segundos exactos (verificado con extanim de 10s, 5s y 6s).
-
-### Agrupación en animaciones
-
-Los canales que comparten **idéntica** (duración, array de timestamps)
-pertenecen a la misma animación y se agrupan en una sola `Animation`.
-Esto valida la sincronización entre huesos: en `chars/ncortex.igb`,
-los 39 canales se agrupan en 16 animaciones sin ambigüedad.
-
-Los nombres reales de las animaciones se obtienen con
-`IGB.extract_strings()` (objetos `igStringObj`): `idle`, `smashed2idle`,
-`tornado`, etc.
-
-### Resultado validado
-
-- **230 animaciones** en **134 archivos** JSON
-- Ejemplo `chars/ncortex.igb` → anim12: duración 1.933 s, 7 canales, 26 keyframes
+Output is written as `<name>.animations.json` by the batch exporter.
 
 ---
 
-## 6. Exportación por lotes
+## 6. Batch Export
 
-```
-python tools/export_all.py                 # todo el árbol gfx
-python tools/export_all.py --models-only   # solo chars + karts
-python tools/export_all.py --category chars,items
-python tools/export_all.py --skip-anims    # sin JSON de animaciones
+```powershell
+python tools/extract_gfc.py ASSETS.GFC ASSETS.GOB gfc_extracted
+python tools/export_all.py --gob ASSETS.GOB --manifest gfc_extracted/_manifest.csv
 ```
 
-### Estructura de salida
+`export_all.py` scans extracted `.igb` files, exports OBJ/MTL/PNG/animation JSON per asset, and uses the GOB+manifest pair to stitch paged 64 KB slot data when needed.
 
-```
-exported/
-  <categoría>/                    # chars, karts, items, weapons, mptracks...
-    <nombre>/
-      <nombre>_geoN.obj           # una malla por geometría (OBJ)
-      <nombre>.mtl                # newmtl texN + map_Kd textures/<png>
-      <nombre>.animations.json    # keyframes por animación/canal
-      textures/*.png              # texturas decodificadas
+## 7. Audio / Video Conversion
+
+```powershell
+python tools/convert_music.py
+python tools/convert_videos.py
 ```
 
-- El MTL usa `newmtl texN` y `map_Kd textures\*.png`; el OBJ referencia el
-  material con `usemtl`.
-- Los archivos `.igb` que no son realmente IGB (texto/CSV) se saltan y se
-  contabilizan como `non-IGB`.
-
-### Totales del run final (limpio, todo el árbol `gfx`)
-
-| Concepto | Cantidad |
-|----------|----------|
-| Archivos IGB exportados | 223 |
-| Mallas (OBJ) | 507 |
-| Vértices / triángulos | 57,250 / 42,246 |
-| Texturas (PNG) | 306 |
-| JSON de animaciones | 134 (230 animaciones) |
-| MTL | 162 |
-| Archivos no-IBG saltados | 207 |
-
-Validación: todas las PNG abren con PIL (0 corruptas); 0 índices
-fuera de rango en todo el árbol; `chars/ncortex.igb` → 16 animaciones
-/ 39 canales (anim12: 1.933 s, 7 canales, 26 keyframes).
-
----
-
-## 7. Audio: MUSIC y VOICE → WAV
-
-`tools/convert_music.py` decodifica los `.VAGp`/`.VAG` de PS2 (ADPCM SPU2)
-a PCM16/WAV usando `convert_vagp_to_wav.py` (en raíz).
-
-```
-python tools/convert_music.py     # MUSIC (estéreo pares .L/.R) + VOICE (mono .VAG)
-                                  #   → converted/audio/{music,voice}
-```
-
-- **Música**: 46 parejas estéreo (`ARENA1.L/R` + variantes `*F`) → 46 WAV estéreo.
-- **Voz**: 6104 archivos `.VAG` organizados por idioma (`ENG/SPA/FRE/...`) →
-  6088 WAV mono (16 fallos aislados por formato viejo/no decodable).
-- Los tiempos de decodificación son altos (ADPCM puro en Python): la música
-  lleva ~700 s; la voz se paralelizó con `ProcessPoolExecutor` (el decode es
-  CPU‑bound, por lo que los hilos no ayudan por el GIL).
-
----
-
-## 8. Video: SFD → MP4
-
-`VIDEO/` contiene 58 ficheros `.SFD` (Sony Format Definition = MPEG‑PS).
-
-```
-ffmpeg -y -i VIDEO/.../*.SFD -c copy -movflags +faststart converted/video/X.mp4
-```
-
-- 58/58 convertidos (stream‑copy, sin recodificar, ~2 min en total).
-- Categorías: 27 `CUT/` (cinemáticas), 10 `INTRO/` (intro por idioma),
-  21 `TRACKS/` (previsualizaciones por pista).
-
-⚠️ Stream‑copy mantiene streams originales. Para recodificar a H.264/AAC
-usar `-c:v libx264 -c:a aac` (más lento, ~min/archivo).
-
----
-
-## 9. Sobre la carpeta `tracks/` — investigación confirmada
-
-> "¿Dónde están las 26 pistas?"
-
-Las 26 pistas existen en `ALL_ASSETS/ps2/gfx/tracks/` (y un espejo en
-`mptracks/`), pero **casi ningún archivo es un IGB parseable**, de ahí que
-`exported/tracks` esté vacío. Los hechos verificados:
-
-- **0 ocurrencias de `0xFADA` (magic IGB) en `ASSETS.GFC` (88 MB, 1830 bloques
-  STBL).** Las pistas **nunca fueron almacenadas como IGB** en el disco.
-- El ELF `SLUS_206.49` declara las plantillas de ruta:
-  `gfx/tracks/%s.igb` y `gfx/tracks/%s%s_levelinfo.igb` (sufijos: `boss_`,
-  `advcry_`, …).
-- El GFC contiene los metadatos de STBL para `gfx\tracks\advcry_arena1_levelinfo.igb`,
-  `common\gfx\tracks\arena1_levelinfo.igb`, etc. — exactamente las **26
-  pistas** esperadas (arena1-5, barin1-3, citadel, earth1-3, fenom1-3,
-  hub1-5, lobby, teknee1-3, test0, velorace).
-- Los `tracks/*.igb` en disco **son blobs binarios sin cabecera IGB**:
-  `arena1.igb` es un PNG (banner) y el resto son **arrays float32 crudos**.
-  Ej. `mptracks/citadel.igb` = 54072 bytes = **4506 vértices float3**
-  (13518/3) con coordenadas en rango mundo (X≤342, Y≤102, Z≤279) y rellenos
-  NaN/dead-zone (`0xCDCDCDCD`) intercalados.
-
-**Conclusión:** la geometría de las pistas está en `gfx/tracks/<name>.igb`
-como buffers float32 **sin contenedor IGB** (el extractor STBL descomprime el
-blob pero el juego los carga con un loader propio `gfx/tracks/%s.igb`, no con
-el sistema de escena IGB). `igb_lib` no puede leerlos porque falta la cabecera
-que define layout de vértices/índices/UV — y **esa cabecera no existe en el GFC**
-(0 ocurrencias de IGB magic).
-
-**Estado:** 1 archivo parcial (solo JSON) se exporta por `mptracks/arena1.igb`
-(que casualmente conserva `0xFADA`). El resto exige reverse-engineering del
-formato raw de pistas y del loader `gfx/tracks/%s.igb` en `SLUS_206.49`, más la
-extracción del GFC de los `_levelinfo.igb` asociados — trabajo de RE
-independiente, fuera de la pipeline IGB actual.
-
-La geometría de pistas disponible vía pipeline IGB: **3 mallas** en
-`mptracks/arena1.igb`.
-
----
-
-## 10. Limitaciones y trabajo pendiente
-
-- `chars/crash.igb`, `coco.igb`, etc. guardan sus mallas como datos
-  **float32 crudos** (no IGB); no son parseables por `igb_lib`. Sólo los
-  archivos `.igb` con cabecera IGB válida (`0xFADA`) se exportan, de ahí
-  que `chars/` produzca pocos archivos (la geometría real está en
-  `ui/charmodels/`, `karts/`, etc.).
-- `gfx/tracks/*.igb` son blobs/binarios sin IGB (PNG y datos crudos); no
-  son geometría. Ver sección 9.
-- El skinning/rigging (asociar canales de animación a huesos `igBone`) no
-  está implementado: las animaciones se exportan como keyframes por canal.
-- `decode_gs_texture()` (variante swizzled de GS) está sin probar; la
-  pipeline IGB usa datos lineales.
+- VAGp audio is decoded to WAV.
+- SFD/PSM videos are converted with ffmpeg when available.

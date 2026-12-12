@@ -1,149 +1,112 @@
-# Análisis del ELF: SLUS_206.49
+# ELF Analysis: SLUS_206.49
 
-> **Estado (corregido en `docs/07_EXECUTABLES.md`):** mediciones byte-exactas del
-> binario real — 6,234,672 B, `e_machine=MIPS`, `e_flags=0x20924000` (R5900),
-> `e_entry=0x00108D28`, segmento LOAD en `0x00100000`. El archivo es un ELF
-> MIPS **little-endian genuino** (`data=1`, `r5900el`): el EE arranca en modo
-> little-endian y el target ps2dev es `mips64r5900el-ps2-elf`. Las notas
-> anteriores que hablaban de una "copia byte-swapeada" eran incorrectas: no se
-> invierte ningún byte al comparar candidatos contra el baseline. `tools/analyze_elf.py`
-> conserva el análisis de ambas endiannesses como diagnóstico.
+> **Status (corrected in `docs/07_EXECUTABLES.md`):** byte-exact measurements from the real binary - 6,234,672 bytes, `e_machine=MIPS`, `e_flags=0x20924000` (R5900), `e_entry=0x00108D28`, LOAD segment at `0x00100000`. The file is a genuine **little-endian** MIPS ELF (`data=1`, `r5900el`): the EE boots in little-endian mode and the ps2dev target is `mips64r5900el-ps2-elf`. Earlier notes claiming an "endian-swapped copy" were incorrect: no bytes are swapped when comparing candidates against the baseline. `tools/analyze_elf.py` keeps both-endianness decoding as a diagnostic.
 
-## Información básica
+## Basic Information
 
-- **Archivo:** `SLUS_206.49`
-- **Plataforma:** PlayStation 2 (EE MIPS R5900)
-- **Tamaño:** ~2.5 MB (ver corrigo en 07; el binario es 6,234,672 B)
+- **File:** `SLUS_206.49`
+- **Platform:** PlayStation 2 (EE MIPS R5900)
+- **Size:** 6,234,672 bytes
 - **Game ID:** SLUS-20649 (USA)
-- **Región:** NTSC
+- **Region:** NTSC
 
-## Configuración de Ghidra
+## Ghidra Setup
 
-### Paso 1: Instalar plugins
+### Step 1: Install plugins
 
-1. Descargar [EmotionEngineReloaded](https://github.com/abelbriggs1/ghidra-emotionengine-reloaded)
-2. Instalar en `%GHIDRA_DIR%/Extensions/Ghidra/`
-3. El plugin agrega soporte para:
-   - Instrucciones MMI (Multiply-Accumulate) del EE
-   - Modo macro de VU0
-   - Tipos de datos del PS2SDK
+1. Download [EmotionEngineReloaded](https://github.com/abelbriggs1/ghidra-emotionengine-reloaded)
+2. Install it in `%GHIDRA_DIR%/Extensions/Ghidra/`
+3. The plugin adds support for:
+   - EE MMI (Multiply-Accumulate) instructions
+   - VU0 macro mode
+   - PS2SDK data types
 
-### Paso 2: Importar ELF
+### Step 2: Import the ELF
 
-1. Ghidra → File → Import File → seleccionar `SLUS_206.49`
-2. Language: **MIPS:LE:32:default** (o R5900/R5900EL si está disponible).
-   La importación en big-endian era un error de las notas iniciales: el ELF es LE.
-3. En Analysis Options:
+1. Ghidra -> File -> Import File -> select `SLUS_206.49`
+2. Language: **MIPS:LE:32:default** (or R5900/R5900EL if available). Big-endian import was an early note error: the ELF is LE.
+3. In Analysis Options:
    - Enable: **Data Reference**, **Function ID**, **Decompiler**
-   - Disable: **Call-Fixup** (puede causar problemas con MIPS delay slots)
+   - Disable: **Call-Fixup** (can cause problems with MIPS delay slots)
 
-### Paso 3: Importar símbolos del SDK PS2
+### Step 3: Import PS2 SDK symbols
 
-Los símbolos estándar del kernel PS2 se pueden importar desde:
+Standard PS2 kernel symbols can be imported from:
 - `ps2sdk/include/symbols.h`
-- PCSX2 incluye `.mdebug` con funciones del kernel
+- PCSX2 `.mdebug` symbol data (when available)
 
-### Funciones del kernel a buscar
+### Kernel functions to look for
 
 ```c
-// Inicialización
-sceGsResetGraph()       // Inicializar GS
-sceGsPutIMR()           // Configurar registro IMR
-sceDmaReset()           // Inicializar DMA
+// Initialization
+sceGsResetGraph()       // Initialize GS
+sceGsPutIMR()           // Configure IMR register
+sceDmaReset()           // Initialize DMA
 
-// Carga de assets
-sceCdRead()             // Leer sector del DVD
-sceCdSearchFile()       // Buscar archivo en el disco
-sceSifLoadModule()      // Cargar módulo IRX
+// Asset loading
+sceCdRead()             // Read DVD sector
+sceCdSearchFile()       // Find file on disc
+sceSifLoadModule()      // Load IRX module
 
 // Audio
-sceSifSetDma()          // Transferencia DMA
-sceSifWriteBackDCache() // Sincronizar cache
+sceSifSetDma()          // DMA transfer
+sceSifWriteBackDCache() // Cache sync
 
 // I/O
-scePadGetState()        // Estado del control
-scePadRead()            // Leer input
+scePadGetState()        // Controller state
+scePadRead()            // Read input
 ```
 
-## Estrategia de análisis
+## Analysis Strategy
 
-### 1. Localizar strings
+### 1. Locate strings
 
-Buscar en `.rodata` strings como:
-- `.igb`, `.vag`, `.tga`, `.gfc` (formatos de archivo)
-- `earth1`, `barin1`, `crash` (nombres de assets)
+Search `.rodata` for strings such as:
+- `.igb`, `.vag`, `.tga`, `.gfc` (file formats)
+- `earth1`, `barin1`, `crash` (asset names)
 - `STBL`, `VAGp` (magic numbers)
-- Nombres de pistas, personajes, power-ups
+- Track, character, and power-up names
 
-### 2. Identificar funciones de carga
+### 2. Identify loading functions
 
-Buscar:
-- Llamadas a `sceCdRead` o funciones de lectura de DVD
-- Manipulación de buffers de assets
-- Referencias a `ASSETS.GFC`/`ASSETS.GOB`
-- Descompresión zlib o rutinas de inflate
+Look for:
+- Functions that reference `.gfc` / `.gob` strings
+- STBL parsing routines (`STBL` magic check)
+- zlib decompression (`0x78 0x9C` / inflate paths)
+- IGB parsing (`0xFADA` magic)
 
-### 3. Sistema de físicas
+### 3. Identify the game loop
 
-Buscar:
-- Cálculos vectoriales (producto punto, cruz, normalización)
-- Simulación de karts (actualización de posición, velocidad)
-- Colisiones (detección y respuesta)
+The main loop typically:
+1. Reads controller input (`scePadRead`)
+2. Updates game state (physics, AI)
+3. Renders the scene (DMA to GS)
+4. Waits for VSync
 
-### 4. Renderer
+### 4. Map subsystems
 
-Buscar:
-- Display lists (GIF DMA packets)
-- VU1 microcode uploads
-- Gestión de texturas (GS texture uploads)
+| Subsystem | What to look for |
+|-----------|------------------|
+| File loading | `sceCdRead`, `STBL` strings |
+| Rendering | `sceGs*`, DMA chains, GIF packets |
+| Audio | `VAGp`, `sceSif*` for IOP |
+| Input | `scePadRead`, `libpad` |
+| Physics | Floating-point loops, collision math |
+| AI | State machines, waypoint tables |
 
-### 5. Juntar piezas
+## Toolchain Evidence
 
-Crear un archivo de mapa de funciones:
-```csv
-address,name,module,notes
-0x00123400,loadTrack,AssetLoader,Carga geometría de pista
-0x00124500,updateKart,Physics,Actualización física del kart
-```
+The binary identifies its build tools in embedded strings:
+- `EE Ver.* Build:Apr 16 2003`
+- `Append: GCC2096 SCE2700`
 
-## Análisis dinámico con PCSX2
+This is the basis for the GCC 2.96 / SCE 2700 matching tier documented in `docs/11_BUILD.md`.
 
-### Breakpoints útiles
+## Current Decomp Status
 
-| Dirección (estimada) | Evento |
-|---------------------|--------|
-| Inicio de `sceCdRead` | Lectura de disco (carga de assets) |
-| `GS:Write` | Escritura al GS (render) |
-| `SIF:SetDma` | Comunicación EE ↔ IOP |
+- 14,439 functions inventoried (440 real / 13,999 stubs).
+- 214 real functions contain actual logic; 226 are pseudo-stubs.
+- 6 hand-recovered C files (7 candidate bins) are in the matching loop.
+- Byte-exact matches: 0 / 14,439 (baseline/report pipeline is in place).
 
-### Memory search
-
-Buscar en RAM durante la ejecución:
-- Velocidad del kart (float32)
-- Posición del kart (3×float32)
-- Items (uint32)
-- Turbo (boolean/float32)
-
-### Hooks
-
-Usar "Stub (NOP) Function" en PCSX2 para desactivar funcionalidad:
-- Stub la función de daño → el kart no recibe daño
-- Stub la función de turbo → el kart se mueve siempre a máxima velocidad
-
-## Toolchain de desarrollo
-
-El propio binario identifica su toolchain en strings:
-`EE Ver.* Build:Apr 16 2003` + `Append: GCC2096 SCE2700` — es decir
-**ee-gcc 2.96** (Cygnus/SCE para R5900) con **SCE SDK 2700**. Los artifacts de
-desarrollo en Windows (`velocity-win-msvc-dbgopt.sln`) apuntan a Visual Studio
-para las herramientas de assets ("velocity"), no necesariamente para el código
-del juego. Ver `docs/11_BUILD.md` y `AGENTS.md` para los tiers de compilación
-disponibles hoy.
-
-## Próximos pasos
-
-1. ✅ Cargar ELF en Ghidra
-2. ⬜ Identificar SDK imports (primeras 100 funciones)
-3. ⬜ Mapear funciones de carga de assets
-4. ⬜ Encontrar tablas de físicas
-5. ⬜ Documentar funciones clave en FUNCTIONS.md
+See `docs/07_EXECUTABLES.md`, `docs/08_SUBSYSTEMS.md`, `docs/09_ROADMAP.md`, and `docs/10_TYPES.md` for the detailed executable/type/recovery state.

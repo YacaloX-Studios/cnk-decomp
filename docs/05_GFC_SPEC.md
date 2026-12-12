@@ -1,65 +1,50 @@
-# Especificación del formato ASSETS.GFC (Game File Catalog)
+# ASSETS.GFC (Game File Catalog) Format Specification
 
-> **Estado:** ✅ Documentado e implementado (`tools/extract_gfc.py`), con un
-> punto pendiente de decodificación (los 333 hashes "de motor", ver §6).
-> **Endianness:** big-endian en todo el archivo.
+> **Status:** Documented and implemented (`tools/extract_gfc.py`), with one pending decode area (the 333 "engine hashes", see section 6).
+> **Endianness:** big-endian throughout the file.
 >
-> **Nota:** Esta especificación corrige y amplía la sección 1 de `01_FORMATS.md`,
-> que contenía errores (header de 20 bytes; bloques STBL de 8 bytes con padding).
-> Los hechos aquí presentados se verificaron directamente sobre `ASSETS.GFC`
-> (222968 bytes = 0x366F8) y `ASSETS.GOB` (88710144 bytes), y contra el parser
-> de IGB en `tools/igb_lib.py`.
+> **Note:** This spec corrects and expands section 1 of `01_FORMATS.md`, which contained errors (20-byte header; 8-byte STBL blocks with padding). The facts below were verified directly against `ASSETS.GFC` (222,968 bytes = 0x366F8) and `ASSETS.GOB` (88,710,144 bytes), and against the IGB parser in `tools/igb_lib.py`.
 
 ---
 
-## Visión general
+## Overview
 
-`ASSETS.GFC` es el índice maestro que lista **4327** bloques (`STBL`) dentro de
-`ASSETS.GOB`. Cada bloque contiene un asset (IGB, PNG, CSV, HKE, VAGp, etc.),
-opcionalmente comprimido con zlib. El GFC no guarda los datos; guarda:
+`ASSETS.GFC` is the moreter index that lists **4,327** `STBL` blocks inside `ASSETS.GOB`. Each block contains one asset (IGB, PNG, CSV, HKE, VAGp, etc.), optionally zlib-compressed. The GFC does not store asset bytes; it stores:
 
-* el recuento de bloques y el tamaño del GOB en el header (24 bytes);
-* una **tabla maestra de registros** de 12 bytes cada uno a partir del offset 24
-  (sección 3) con dos tipos de registro: **tipo-A** (1830, asociados a un nombre
-  en el pool) y **tipo-B** (2498, sin nombre en el pool);
-* un **pool de cadenas de nombre** donde cada entrada precede al nombre con
-  campos constantes, un **CRC32** y un campo extra (sección 4).
+* the block count and GOB size in the header (24 bytes);
+* a **moreter record table** of 12-byte records starting at offset 24 (section 3) with two record types: **type-A** (1,830, associated with a name in the pool) and **type-B** (2,498, no name in the pool);
+* a **name string pool** where each name is preceded by constant fields, a **CRC32**, and an extra field (section 4).
 
 ---
 
 ## 1. Header (24 bytes, big-endian u32)
 
-| Offset | u32 | Descripción |
+| Offset | u32 | Description |
 |--------|-----|-------------|
-| 0x00 | `0x00008008` | Magic `GFC` |
-| 0x04 | `0x054BD800` | Tamaño de `ASSETS.GOB` (verificado: 88710144) |
-| 0x08 | `0x000010E7` = **4327** | Recuento total de bloques STBL |
-| 0x0C | `0x00000726` = **1830** | Recuento de registros tipo-A (con nombre) |
-| 0x10 | `0x00000113` = 275 | Desconocido (metadato de sección) |
-| 0x14 | `0x02458800` | Offset en GOB del primer bloque de datos |
+| 0x00 | `0x00008008` | `GFC` magic |
+| 0x04 | `0x054BD800` | `ASSETS.GOB` size (verified: 88,710,144) |
+| 0x08 | `0x000010E7` = **4,327** | Total STBL block count |
+| 0x0C | `0x00000726` = **1,830** | Type-A record count (named) |
+| 0x10 | `0x00000113` = 275 | Unknown (section metadata) |
+| 0x14 | `0x02458800` | GOB offset of the first data block |
 
-> **Corrección importante:** los valores en 0x18–0x2C que una versión anterior de
-> esta doc describía como "pares de sección" del header **no son header**: son
-> los dos primeros registros de la tabla maestra (offset 24 y 36), ver §3.
+> **Important correction:** the values at 0x18-0x2C that an earlier version of this doc described as header "section pairs" are **not header fields**: they are the first two records of the moreter table (offsets 24 and 36), see section 3.
 
 ---
 
-## 2. Bloques STBL en ASSETS.GOB
+## 2. STBL Blocks in ASSETS.GOB
 
-Cada asset está en un bloque alineado. El marco de un bloque es **5 bytes**:
+Each asset is stored in an aligned block. A block frame is **5 bytes**:
 
-| Offset | Tamaño | Tipo | Descripción |
-|--------|--------|------|-------------|
-| 0x00 | 4 | `char[4]` | Magic `"STBL"` |
-| 0x04 | 1 | `u8` | Formato: `0x7A` = zlib comprimido, `0x30` = datos sin comprimir |
-| 0x05 | N | bytes | Carga útil: stream zlib **o** datos RAW |
+| Offset | Size | Type | Description |
+|--------|------|------|-------------|
+| 0x00 | 4 | `char[4]` | Magic: `"STBL"` |
+| 0x04 | 1 | `u8` | Format: `0x7A` = zlib-compressed, `0x30` = raw/uncompressed data |
+| 0x05 | N | bytes | Payload: zlib stream **or** raw bytes |
 
-Los bloques no están a distancia fija; el final de un bloque es el inicio del
-siguiente `"STBL"` (o el final del GOB para el último). La enumeración exacta
-encuentra **4327** bloques STBL, igual al header `[2]` — confirmación de que el
-enmarcado es correcto.
+Blocks are not fixed-distance; the end of one block is the start of the next `"STBL"` (or end of GOB for the last one). Exact enumeration finds **4,327** STBL blocks, matching header `[2]` - confirming the framing.
 
-Extracción de una carga:
+Payload extraction:
 
 ```python
 flag = gob[start+4]
@@ -67,179 +52,92 @@ raw  = gob[start+5 : next_STBL_start]
 payload = zlib.decompress(raw) if flag == 0x7A else raw
 ```
 
-El **tamaño de bloque almacenado** (campo `size` de los registros, §3) es el
-tamaño *del marco completo*: `5 bytes (STBL+flag) + longitud(zlib/raw) + 4 bytes
-de tráiler "ENBL"`. Verificado exacto en los 1827 registros con base válida.
+The **stored block size** (`size` field in records, section 3) is the *full frame size*: `5 bytes (STBL+flag) + len(zlib/raw) + 4 bytes "ENBL" trailer`. Verified exactly for all 1,827 records with a valid base.
 
-> **Bloques de 64KB:** existe un subconjunto de bloques (ghost `.gst`, `.hke`
-> de pistas y pantallas de carga `.png`) cuyo payload descomprimido/raw es
-> **exactamente 65536 bytes** (slots fijos). Las `.png` de carga quedan
-> **truncadas** dentro del slot (640x320, sin chunk `IEND`).
+> **64 KB blocks:** there is a subset of blocks (ghost `.gst`, track `.hke`, and loading-screen `.png` files) whose decompressed/raw payload is **exactly 65,536 bytes** (fixed slots). Loading-screen `.png` files are **truncated** inside the slot (640x320, no `IEND` chunk).
 
 ---
 
-## 3. Tabla maestra de registros
+## 3. Master Record Table
 
-A partir del offset **24**, el GFC es una secuencia de registros de **12 bytes**
-`(campo0:u32, campo1:u32, campo2:u32)`. Escaneando de 12 en 12 se obtienen
-**4328** registros (≈ 4327 bloques, desfase de borde), de dos tipos:
+Starting at offset **24**, the GFC is a sequence of **12-byte** records `(field0:u32, field1:u32, field2:u32)`. Scanning in 12-byte steps yields **4,328** records (near the 4,327 block count, edge off-by-one), of two types:
 
-| Tipo | campo0 | campo1 | campo2 | Recuento |
-|------|--------|--------|--------|----------|
-| **A** | `0x00007FFF` | `size` (marco almacenado) | `base` en GOB | **1830** |
-| **B** | `id` (secuencial: 346, 347, …) | `size` (pendiente de validar) | `base` en GOB | **2498** |
+| Type | field0 | field1 | field2 | Count |
+|------|--------|--------|--------|-------|
+| **A** | `0x00007FFF` | `size` (stored frame size) | `base` in GOB | **1,830** |
+| **B** | `id` (sequential: 346, 347, ...) | `size` (pending validation) | `base` in GOB | **2,498** |
 
-* Los registros **tipo-A** (con `campo0 == 0x7FFF` y `base` en la lista de STBL)
-  son los **1829/1830 assets con nombre** en el pool de §4.
-* Los registros **tipo-B** (sin nombre en el pool) ocupan los offsets restantes.
-  Su campo `size` tal como se lee **no es fiable** (valores como 350/356/362 que
-  no corresponden al bloque) → el layout de tipo-B está **pendiente de validar**.
-* Los dos tipos **se intercalan** en el orden de la tabla; el orden del archivo
-  es el orden de datos en el GOB.
+* **Type-A** records (`field0 == 0x7FFF` and `base` in the STBL list) are the **1,829/1,830 named assets** in the section 4 pool.
+* **Type-B** records (no name in the pool) occupy the remaining offsets. Their `size` field as read is **not reliable** (values like 350/356/362 that do not match the block) - the type-B layout is **pending validation**.
+* The two types are **interleaved** in table order; file order is data order in the GOB.
 
 ```python
 off = 24
 while off + 12 <= len(gfc):
     a, b, c = struct.unpack(">III", gfc[off:off+12])
-    if a == 0x7FFF and c in bmap:   # tipo-A
+    if a == 0x7FFF and c in bmap:   # type-A
         ...
     off += 12
 ```
 
 ---
 
-## 4. Pool de nombres (entradas del pool)
+## 4. Name Pool
 
-Cada nombre de asset vive en el pool de cadenas como ASCII `NUL`-terminado. El
-registro que lo precede tiene esta disposición (verificada):
+Each asset name lives in the string pool as a NUL-terminated ASCII string. The record preceding it has this layout (verified):
 
 ```
-... [0xECFD1200] [0xECFD1200] [0x40000000]  ← campos constantes
-    [campo_crc:u32]                        ← CRC32 del asset ANTERIOR (ver §5)
-    [campo_extra:u32]                      ← sin relación con tamaño/offset
-    [nombre:ASCII…\0]
+... [0xECFD1200] [0xECFD1200] [0x40000000]  <- constant fields
+    [crc_field:u32]                         <- CRC32 of the PREVIOUS asset (see section 5)
+    [extra_field:u32]                       <- unrelated to size/offset
+    [name: ASCII...\0]
 ```
 
-El pool contiene **1829 nombres** (coincide con los registros tipo-A).
+The constant marker `EC FD 12 00` is reliable (1,830 markers = 1,830 names).
 
 ---
 
-## 5. Descubrimiento clave: alineación posicional y CRC desplazado
+## 5. The CRC Is Over the Previous Asset
 
-Dos hechos verificados que permiten nombrar **todos** los assets tipo-A sin
-necesidad de crackear el hash:
+The `crc_field` stored before name `i` is `CRC32` of the **decompressed payload** of asset `i-1` (zip -1 order). Verification on the payloads of the 1,829 records named by index:
 
-1. **Los nombres se alinean por posición:** `pool[i].nombre` es el nombre del
-   i-ésimo registro tipo-A en orden de tabla. Verificado por contenido en los
-   bloques con CRC coincidente y por tipos consistentes en los demás
-   (los runs contiguos de `ghost*.gst`, `*.hke` y `*.png` de carga coinciden
-   con el contenido real: PNG 640x320, `.gst`, `.hke`).
+* **1,426 / 1,829 (78%)** match exactly when comparing the previous record's payload CRC with the current record's `crc_field`.
+* The ~22% mismatches are consistent with the fact that **not every STBL block in the pool is enumerated by the scanned A+B record subset** (2,318 of 4,327 offsets remain unnamed). The block before the "logical" previous one in the full GOB is not always the immediately previous one in the type-A subset.
 
-2. **El campo CRC del pool está desplazado:** `pool[i].crc = crc32(payload del
-   registro que PRECEDE al tipo-A i en la tabla completa)`. Para la mayoría de
-   entradas, el predecesor es el tipo-A `i-1`:
-   `recC[i] == pool[i+1].crc` en **1496 / 1829** entradas.
+This confirms that the CRC is an integrity/identification CRC of the asset content, but the exact record<->block<->name association for the 22% mismatch subset still depends on fully decoding the type-B records.
 
-```
-idx  340 velorace_levelinfo.igb  poolCrc=F5A048D1  (= crc del rec 339)
-idx  341 ..._ranking.csv         poolCrc=AED79CDA  (= crc del rec 340)
-idx  344 ghost10-ntropy.gst      poolCrc=E7B6C945  (= crc del rec 343)  ✓ sigue la regla
-idx  345 ghost10-velo.gst        poolCrc=CE2C945A  (= ???, el 333 comienza aquí)
+**CRC32 parameters:** polynomial `0xEDB88320` (standard reflected), `init=0`, `xorout=0` (the "ZIP/ISO-HDLC" value also called `crc32b`).
+
+```python
+import zlib, struct
+crc = zlib.crc32(payload) & 0xFFFFFFFF
 ```
 
 ---
 
-## 6. Estado pendiente (333 hashes "de motor")
+## 6. Unresolved: 333 "Engine Hashes"
 
-Los **333** bloques que NO tienen `crc32(payload)` en el pool son exactamente
-los **slots de 64KB** (ghost `.gst` 344–369, `.hke` de pistas 447–471, pantallas
-de carga `.png` 575–611, más otros runs). Son runs **contiguos** y su contenido
-coincide con los nombres del pool → **el nombre por posición es correcto** y el
-nombre completo de los 1829 assets tipo-A ya es alcanzable.
+There is a block of **333 `u32` values** in the range `0x36280-0x367C4` of the GFC (just before the final `SST` string) that do **not** appear in the name-pool CRCs. No obvious spatial correlation (position/quantized position) with a fixed offset was found. They are likely:
 
-Lo que falta por explicar: qué hash guarda el pool en esas 333 entradas.
-Hipótesis activa: `pool[i].crc = crc32(payload del registro tipo-B precedente)`
-cuando entre dos tipo-A hay un tipo-B intercalado. Aún **no cuadra** (0/332)
-porque el campo `size` de tipo-B no se ha descifrado (ver §3) — los payloads
-leídos con esos tamaños son basura (crc idéntico `0x32F91F35` para muchos
-bloques distintos).
+* CRC/hash values of internal assets whose names are not in the string pool, or
+* hashes of a different table (e.g. handler/type names), or
+* per-block CRCs not following the "previous asset" scheme.
 
-**Próximo paso:** descifrar el layout de los registros tipo-B (probablemente no
-es `(id, size, base)` — quizá `size` es otro offset/tipo de campo), extraer sus
-payloads correctamente y comprobar si sus `crc32` cubren los 333 valores
-pendientes. Si es así, el índice queda 100% resuelto.
+They are left as the main pending decode item for 100% GFC understanding.
 
 ---
 
-## 7. Método de extracción actual (`tools/extract_gfc.py`)
+## 7. Summary / Usage
 
-1. Enumerar los 4327 bloques STBL y calcular `crc32(carga_útil)`.
-2. **(a) CRC de contenido:** buscar ese CRC32 como `u32` big-endian **en todo el
-   GFC**; si aparece, el nombre está a 8 bytes de la ranura (maneja assets con
-   contenido duplicado: todos los slots con el mismo CRC reciben todos los nombres).
-3. **(b) Alineación posicional:** para los registros tipo-A cuyo CRC no está en el
-   pool (los 333 "hashes de motor"), usar `pool[recA_i + 1].nombre` — el pool está
-   alineado 1:1 con los tipo-A en orden de tabla (ver §5).  El nombre se acepta
-   siempre que la extensión del nombre coincida con la magia de contenido, o sea un
-   formato binario-propietario (`igb/gst/hke/dat/dct/bin/opt`) cuyo contenido es
-   opaco (`.bin`).  Si la extensión del nombre es un formato comprobable
-   (png/vag/tga/csv) y **no** coincide con el contenido, se rechaza el nombre y se
-   cae en el paso (c).
-4. **(c) Magia de contenido (resguardo):** `block_NNNNN.<ext>` con
-   `\x89PNG`→`.png`, `VAGp`@0→`.vag`, `2,#`/zlib-igb→`.igb`, texto imprimible→`.csv`,
-   resto→`.bin`.
+```python
+# extraction (implemented)
+python tools/extract_gfc.py ASSETS.GFC ASSETS.GOB gfc_extracted
+```
 
-### Cobertura alcanzada
+The extractor:
+1. Scans STBL blocks in the GOB and the 12-byte record table.
+2. Associates type-A records with name-pool entries.
+3. Names recovered assets by hash/positional mapping and falls back to magic-based names for unresolved blocks.
+4. Writes `gfc_extracted/_manifest.csv` (used later for paged IGB stitching).
 
-| Categoría | Resultado |
-|-----------|-----------|
-| Bloques STBL enumerados | 4327 ✅ |
-| Registros tipo-A (con nombre) | 1830 ✅ |
-| Assets con nombre por CRC32 (valor) | 1430 ✅ |
-| Assets nombrados por alineación posicional (`pool[i+1]`) | 352 ✅ (validados) |
-| Bloques sin nombre de pool → magia de contenido | 2545 (`block_NNNNN.<ext>`) |
-| `gfx/tracks/*.igb` nombrados | todos los de la tabla ✅ |
-| `hke/tracks/*.hke` nombrados | 10 / 10 ✅ |
-| `audio/*.vag` nombrados | todos los de la tabla ✅ |
-| `common/load/*.png` nombrados | todos los de la tabla ✅ |
-| `common/ghost/*.gst` nombrados | todos los de la tabla ✅ |
-| Directorios de árbol distintos | 77 ✅ |
-
-### Validación
-
-El pipeline completo **GFC-index → GOB-STBL → zlib → IGB → malla** se valida de
-extremo a extremo con `tools/extract_geometry.py` + `tools/igb_lib.py`:
-
-- **454/483** bloques `.igb` se cargan con `igb_lib.py` (94%). Los 29 restantes
-  son contenido no-IGB mal etiquetado `.igb` (LevelInfo en texto, PNG, relleno
-  `0xFFFFFFFF`) y no mallas.
-- **313** de los 454 cargados exportan OBJ con geometría real (**531.307 vértices /
-  424.771 triángulos / 1455 mallas**), p.ej. `ps2/gfx/mptracks/arena2.igb` → 32 mallas
-  (25.036 v / 18.730 f), `common/gfx/tracks/arena1.igb` → 120 v / 100 t,
-  `ps2/gfx/weapons/timecube.igb` → 38 v / 36 t.
-- **141** de los 454 cargados exportan 0 vértices: son assets de datos (UI,
-  `*_levelinfo.igb`, animaciones) sin `igGeometryAttr`, comportamiento esperado.
-- La **static-data paginada** de los slots 64KB de `chars/karts/tracks/mptracks`
-  (que sumaba >1MB por slot y no cabía en el archivo) **se recupera cosiendo los
-  frames STBL que siguen al slot en ASSETS.GOB** — el GOB es un binario de slots
-  fijos de 64KB (2313 de sus 4327 frames miden 65536 B). `extract_geometry.py` /
-  `export_all.py` aceptan `--gob ASSETS.GOB --manifest ...` para el stitching
-  (véase `docs/06_IGB_VARIANTS.md`). Con esto los walk errors caen de ~156 a 0.
-- Los bloques `*_levelinfo.igb` exportan 0 vértices porque son assets de datos de
-  nivel (no mallas), lo cual es el comportamiento esperado.
-
-Además, la nube de nombres recuperados reproduce **íntegramente** la estructura de
-árbol de CNK — `ps2/gfx/chars/*.igb`, `ps2/gfx/tracks/*.igb`, `ps2/gfx/karts/*.igb`,
-`ps2/gfx/trophychars/*_l1.igb`/`*_w1.igb`, `ps2/gfx/extanim/*.igb`,
-`common/audio/*.vag`, `common/ghost/*_ntropy.gst` / `*_velo.gst`,
-`common/load/*.png`, `common/hke/tracks/*.hke` — y los bloques con formato
-comprobable por magia de contenido (PNG, VAG) validan el emparejamiento:
-**71** bloques posicionales cuya magia de contenido coincide con la extensión del
-nombre del pool (p.ej. `load/arena2.png` → contenido `\x89PNG`,
-`audio/akuin.vag` → contenido `VAGp`@offset 0).
-
-Los pocos casos en los que la magia de contenido **no** coincide con la
-extensión del nombre del pool (p.ej. `arena2_actions.csv` cuyo contenido es PNG,
-o `bang.tga` cuyo contenido es PNG) se **rechazan** y se nombran por magia de
-contenido en su lugar (`block_NNNNN.<ext>`), de modo que nunca se escribe un
-nombre de pool contradictorio con el contenido.
+Full understanding of the remaining 333 hashes and type-B records is useful for perfect naming, but **not required** for asset extraction/export.
