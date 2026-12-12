@@ -1,9 +1,8 @@
-[![Build Status]][actions] ![Progress]
+[![Build Status]][actions] [![Listed on decmp](https://decmp.dev/listed.svg)](https://decmp.dev/YacaloX-Studios/cnk-decomp)[![linked](https://api.decmp.dev/badge/YacaloX-Studios/cnk-decomp.svg?measure=complete_code_percent&label=linked)](https://decmp.dev/YacaloX-Studios/cnk-decomp)
 =============
 
 [Build Status]: https://github.com/YacaloX-Studios/cnk-decomp/actions/workflows/build.yml/badge.svg
 [actions]: https://github.com/YacaloX-Studios/cnk-decomp/actions/workflows/build.yml
-[Progress]: https://decomp.dev/YacaloX-Studios/cnk-decomp.svg?mode=shield&measure=matched_code_percent&label=Matched
 
 # Crash Nitro Kart Decomp
 
